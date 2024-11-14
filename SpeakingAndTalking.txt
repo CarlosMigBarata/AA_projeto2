@@ -1,0 +1,40 @@
+Task 1.1
+
+Number of Data Points for:
+	Droped Collums and the censored data points and missing surival time points -> 161
+	Only Missing Survival Time Points -> 240
+
+Pairplot:
+The pairplot above shows scatter plots for the relationship between each remaining feature and SurvivalTime.
+
+Age:
+	Observation: The Age feature does not show a clear linear relationship with SurvivalTime. The data points are widely scattered, with no strong trend indicating that younger or older ages have longer or shorter survival times.
+	Insight: Age may have a weaker or complex relationship with survival, possibly requiring interaction terms or non-linear modeling to capture any effect.
+
+Gender:
+	Observation: Gender is a binary variable, and the pairplot shows two distinct clusters for male and female patients. However, the survival times within each gender category do not show a significant difference or trend.
+	Insight: Gender may not be a strong predictor for survival time alone but could still interact with other variables (e.g., age, comorbidities) in a way that impacts survival.
+
+Stage:
+	Observation: There is a negative correlation between Stage and SurvivalTime — higher disease stages generally correspond to lower survival times. This trend aligns with medical expectations, as advanced disease stages are often associated with poorer outcomes.
+	Insight: Stage appears to be a valuable predictor and should be included in the model, as it shows a meaningful relationship with survival time.
+
+GeneticRisk:
+	Observation: GeneticRisk has three categories, and the pairplot shows that patients with a higher genetic risk (values closer to 1) tend to have slightly lower survival times, though the relationship is not strong.
+	Insight: This variable could have a modest predictive value, as genetic risk factors can impact disease progression. However, the effect may be subtle or require interaction with other clinical features.
+
+TreatmentType:
+	Observation: TreatmentType is also categorical, and the pairplot shows clusters corresponding to each treatment. There is no obvious trend showing that one treatment type corresponds consistently to higher or lower survival times.
+	Insight: TreatmentType may not directly impact survival time in a clear linear way but could be useful when combined with other features or in certain subsets of the population.
+
+ComorbidityIndex:
+	Observation: There is a general trend that patients with higher ComorbidityIndex scores tend to have lower survival times, although the relationship is somewhat dispersed.
+	Insight: This variable could serve as a useful predictor, as comorbid conditions often worsen prognosis. Including it in the model could improve predictions, especially if modeled with a non-linear approach.
+
+TreatmentResponse:
+	Observation: TreatmentResponse appears to be correlated with survival time; patients with better treatment responses generally have longer survival times.
+	Insight: Since treatment response directly affects survival, this variable should be a valuable predictor in the model.
+Summary
+Observations about patterns and trends in relation to SurvivalTime.
+Insights on potential predictive value, highlighting Stage, ComorbidityIndex, and TreatmentResponse as the most promising features.
+Recommendations for features to include in the baseline model, with comments on possible interaction effects or non-linear modeling needs for features like Age and GeneticRisk.
