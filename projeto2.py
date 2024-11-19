@@ -22,20 +22,20 @@ def runModel():
 
 def baselineModel():
         # Load the dataset
-    df = read_file_pandas('machine-learning-nova-multiple-myeloma-survival/train_data.csv')
+    df = pd.read_csv('machine-learning-nova-multiple-myeloma-survival/train_data.csv')
     
     # Visualize missing data
-    visualize_missing_data(df)
+    #visualize_missing_data(df)
     
     # Prepare data for training
-    x_train, x_val, x_test, y_train, y_val, y_test = divide_data_sets(df, 0.7, 0.15)
+    #x_train, x_val, x_test, y_train, y_val, y_test = divide_data_sets_old(df, 0.7, 0.15)
     
     # Train and evaluate the model
-    model = linearRegression(x_train, y_train, x_val, y_val)
+    #model = linearRegression(x_train, y_train, x_val, y_val)
     
     # Predict on the test set
-    y_test_pred = model.predict(x_test)
-    get_score(y_test, y_test_pred)
+    #y_test_pred = model.predict(x_test)
+    #get_score(y_test, y_test_pred)
 
 
     # Save the predictions to a CSV file
@@ -68,7 +68,7 @@ def linearRegression(x_train, y_train, x_val, y_val, x_test, y_test):
     plot_y_yhat(y_val.to_numpy(), y_validation_pred)
 
     return pipeline
-    
+        
 def plot_y_yhat(y_test,y_pred, plot_title = "plot"):
     labels = ['x_1','y_1','x_2','y_2','x_3','y_3']
     MAX = 500
@@ -122,7 +122,7 @@ def divide_data_sets_old(df, train_size, val_size): ## more updated?
     filtered_df = filtered_df[filtered_df['Censored'] == 0].drop(columns=['Unnamed: 0']) 
     filtered_df = filtered_df.dropna(subset=['SurvivalTime'])
 
-    print("Number of Data Points: ", filtered_df.shape[0])
+    print("Number of Filtered Data Points: ", filtered_df.shape[0])
 
     #sns.pairplot(filtered_df, y_vars=['SurvivalTime'])
     #sns.pairplot(filtered_df)
@@ -133,6 +133,8 @@ def divide_data_sets_old(df, train_size, val_size): ## more updated?
 
     print(X.head)
     print(y.head)
+    sns.pairplot(filtered_df, y_vars=['SurvivalTime'])
+    plt.show()
 
     print(f"Percentage of Training Data: {train_size*100}%")
     print(f"Percentage of Validation Data: {val_size*100}%")
@@ -141,18 +143,7 @@ def divide_data_sets_old(df, train_size, val_size): ## more updated?
     x_val, x_test, y_val, y_test= train_test_split(x_temp,y_temp,train_size=val_size/(1-train_size))
 
 
-    return x_train, x_val, x_test, y_train, y_val, y_test
-
-def read_file_pandas(path):
-    if path.endswith('.csv'):
-        return pd.read_csv(path)
-    elif path.endswith('.tsv'):
-        return pd.read_csv(path, sep='\t')
-    elif path.endswith('.xls'):
-        return pd.read_excel(path)
-    else:
-        raise ValueError('File format not supported')
-    
+    return x_train, x_val, x_test, y_train, y_val, y_test  
     
 def y_test_csv(model,x_test,file_name):
     y_test_pred = model.predict(x_test)
@@ -178,10 +169,20 @@ def get_score(actual, predicted):
     
 def visualize_missing_data(df):
     """Visualize missing data using missingno."""
-    msno.matrix(df)
-    msno.bar(df)
-    msno.heatmap(df)
-    msno.dendrogram(df)
+    #msno.bar(df)
+    #msno.matrix(df)
+    #msno.heatmap(df)
+    #msno.dendrogram(df)
+
+    # Plotting the distribution of SurvivalTime
+    #plt.figure(figsize=(12, 6))
+
+    # Histogram
+    #plt.subplot(1, 2, 1)
+    #plt.hist(df['SurvivalTime'].dropna(), bins=20, color='skyblue', edgecolor='black')
+    #plt.title('Histogram of Survival Time')
+    #plt.xlabel('Survival Time')
+    #plt.ylabel('Frequency')
     plt.show()
 
 
