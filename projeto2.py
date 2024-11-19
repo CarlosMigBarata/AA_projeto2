@@ -28,10 +28,11 @@ def baselineModel():
     #visualize_missing_data(df)
     
     # Prepare data for training
-    #x_train, x_val, x_test, y_train, y_val, y_test = divide_data_sets_old(df, 0.7, 0.15)
+    #x_train, x_val, x_test, y_train, y_val, y_test = divide_data_sets_old(df, 0.8, 0.5)~
+    x_train, x_val, y_train, y_val = divide_data_sets_old(df, 0.8, 0.5)
     
     # Train and evaluate the model
-    #model = linearRegression(x_train, y_train, x_val, y_val)
+    model = linearRegression(x_train, y_train, x_val, y_val)
     
     # Predict on the test set
     #y_test_pred = model.predict(x_test)
@@ -39,12 +40,14 @@ def baselineModel():
 
 
     # Save the predictions to a CSV file
-    #y_test_csv(model, x_test, 'predictions.csv')
+    x_test = pd.read_csv('machine-learning-nova-multiple-myeloma-survival/test_data.csv')
+    x_test = x_test.drop(columns=["id", "GeneticRisk", "ComorbidityIndex", "TreatmentResponse"])
+    y_test_csv(model, x_test, 'baseline-submission-01.csv')
 
     
     
     
-def linearRegression(x_train, y_train, x_val, y_val, x_test, y_test):
+def linearRegression(x_train, y_train, x_val, y_val):
 
     print("Linear Regression")
     start_time = time.time()
@@ -59,8 +62,8 @@ def linearRegression(x_train, y_train, x_val, y_val, x_test, y_test):
     # Predict on the validation data
     y_validation_pred = pipeline.predict(x_val)
 
-    print("Validation Score:")
-    rmse(y_val, y_validation_pred)
+    print("Calculated cMSE: " + str(mean_squared_error(y_val, y_validation_pred)))
+    #rmse(y_val, y_validation_pred)
 
     end_time = time.time()
     print("--- Elapsed %s seconds to train the linear model---" % (end_time - start_time))
@@ -69,25 +72,28 @@ def linearRegression(x_train, y_train, x_val, y_val, x_test, y_test):
 
     return pipeline
         
-def plot_y_yhat(y_test,y_pred, plot_title = "plot"):
-    labels = ['x_1','y_1','x_2','y_2','x_3','y_3']
+def plot_y_yhat(y_test, y_pred, plot_title="plot"):
+    # Limit the number of points for visualization
     MAX = 500
     if len(y_test) > MAX:
-        idx = np.random.choice(len(y_test),MAX, replace=False)
+        idx = np.random.choice(len(y_test), MAX, replace=False)
     else:
         idx = np.arange(len(y_test))
-    plt.figure(figsize=(10,10))
 
-    for i in range(6):
-        x0 = np.min(y_test[idx,i])
-        x1 = np.max(y_test[idx,i])
-        plt.subplot(3,2,i+1)
-        plt.scatter(y_test[idx,i],y_pred[idx,i])
-        plt.xlabel('True '+labels[i])
-        plt.ylabel('Predicted '+labels[i])
-        plt.plot([x0,x1],[x0,x1],color='red')
-        plt.axis('square')
-    plt.savefig(plot_title+'.pdf')
+    plt.figure(figsize=(10, 10))
+
+    # Scatter plot for true vs predicted
+    x0 = np.min(y_test[idx])
+    x1 = np.max(y_test[idx])
+    plt.scatter(y_test[idx], y_pred[idx], alpha=0.7, label="Predictions")
+    plt.plot([x0, x1], [x0, x1], color='red', linestyle='--', label="Ideal Fit")
+    plt.xlabel('True Survival Time')
+    plt.ylabel('Predicted Survival Time')
+    plt.title("True vs Predicted Survival Time")
+    plt.legend()
+    plt.grid()
+
+    plt.savefig(plot_title + '.pdf')
     plt.show()
     
 def divide_data_sets(df, train_size, val_size):
@@ -133,21 +139,22 @@ def divide_data_sets_old(df, train_size, val_size): ## more updated?
 
     print(X.head)
     print(y.head)
-    sns.pairplot(filtered_df, y_vars=['SurvivalTime'])
-    plt.show()
+    #sns.pairplot(filtered_df, y_vars=['SurvivalTime'])
+    #plt.show()
 
     print(f"Percentage of Training Data: {train_size*100}%")
     print(f"Percentage of Validation Data: {val_size*100}%")
-    print(f"Percentage of Test Data: {(1-train_size-val_size)*100}%")
+    #print(f"Percentage of Test Data: {(1-train_size-val_size)*100}%")
     x_train, x_temp, y_train, y_temp = train_test_split(X,y,train_size=train_size)
-    x_val, x_test, y_val, y_test= train_test_split(x_temp,y_temp,train_size=val_size/(1-train_size))
+    #x_val, x_test, y_val, y_test= train_test_split(x_temp,y_temp,train_size=val_size)
 
-
-    return x_train, x_val, x_test, y_train, y_val, y_test  
+    return x_train, x_temp, y_train, y_temp 
+    #return x_train, x_val, x_test, y_train, y_val, y_test  
     
 def y_test_csv(model,x_test,file_name):
     y_test_pred = model.predict(x_test)
-    y_test_pred = pd.DataFrame(y_test_pred).rename(columns={0:'x_1',1:'y_1',2:'x_2',3:'y_2',4:'x_3',5:'y_3'})
+    #print("Calculated TestFile cMSE: " + mean_squared_error(y_test_pred))
+    y_test_pred = pd.DataFrame(y_test_pred).rename(columns={0:'0'})
     y_test_pred.index.name = 'id'
 
     y_test_pred.to_csv(file_name)
