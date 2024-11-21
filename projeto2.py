@@ -34,28 +34,28 @@ def baselineModel():
     #x_train, x_val, x_test, y_train, y_val, y_test = divide_data_sets_old(df)
     x_train, x_test, y_train, y_test = divide_data_sets_old(df)
 
-    weights, bias, loss_history = train_with_gradient_descent_Loss(x_train, y_train, x_test, y_test)
-    y_test_pred = np.dot(x_test, weights) + bias
+    #weights, bias, loss_history = train_with_gradient_descent_Loss(x_train, y_train, x_test, y_test)
+    #y_test_pred = np.dot(x_test, weights) + bias
     
     # Train and evaluate the model
     #model = linearRegressionTrainValTestSplit(x_train, y_train, x_val, y_val, x_test, y_test)
     #model = linearRegressionTrainTestXValidation(x_train, y_train, x_test, y_test)
-    
-    # Predict on the test set
-    #y_test_pred = model.predict(x_test)
-    #get_score(y_test, y_test_pred)
+    #model = validate_poly_regression(x_train, y_train, x_test, y_test)
+    #run_poly_regression_for_multiple_degrees(df, range(1,4), 10)
+    model = validate_knn_regression(x_train, y_train, x_test, y_test)
+    #k_values = [5, 10, 30, 50, 100]
+    #run_knn_multiple_times(df, k_values, 10)
 
 
     # Save the predictions to a CSV file
-    x_test = pd.read_csv('machine-learning-nova-multiple-myeloma-survival/test_data.csv')
-    x_test = x_test.drop(columns=["id", "GeneticRisk", "ComorbidityIndex", "TreatmentResponse"])
-    #y_test_csv(model, x_test, 'baseline-submission-03.csv')
+    x_test_data = pd.read_csv('machine-learning-nova-multiple-myeloma-survival/test_data.csv')
+    x_test_data = x_test_data.drop(columns=["id", "GeneticRisk", "ComorbidityIndex", "TreatmentResponse"])
+    y_test_csv(model, x_test_data, 'Nonlinear-submission-03.csv')
 
-    weights, bias, loss_history = train_with_gradient_descent(x_train, y_train, x_test, y_test)
+    #weights, bias, loss_history = train_with_gradient_descent(x_train, y_train, x_test, y_test)
 
-    y_test_pred = np.dot(x_test, weights) + bias
-    save_predictions_to_csv(y_test_pred, 'cMSE-baseline-submission-00.csv')
-
+    #y_test_pred = np.dot(x_test, weights) + bias
+    #save_predictions_to_csv(y_test_pred, 'cMSE-baseline-submission-00.csv')
     
     
     
@@ -372,6 +372,222 @@ def save_predictions_to_csv(y_pred, file_name):
     y_pred_df = pd.DataFrame(y_pred, columns=["0"])
     y_pred_df.index.name = "id"
     y_pred_df.to_csv(file_name)
+
+def validate_poly_regressions(x_train, y_train, x_val, y_val, degrees=range(1, 5), regressor=None, max_features=None):
+    start_time = time.time()
+
+    # Default regressor (RidgeCV with defined alphas)
+    if regressor is None:
+        regressor = RidgeCV(alphas=[1e-4, 1e-3, 1e-2, 1e-1])
+
+    smallest_mse = float('inf')
+
+    for degree in degrees:
+        pipeline = make_pipeline(PolynomialFeatures(degree), regressor)
+
+        pipeline.fit(x_train, y_train)
+
+        print(f'DEGREE {degree}\nno. of features: {pipeline.named_steps["polynomialfeatures"].n_output_features_}')
+
+        # Cross-validation
+        cv_predicts = cross_val_predict(pipeline, x_train, y_train, cv=10)
+        cv_scores = cross_val_score(pipeline, x_train, y_train, cv=10, scoring='neg_mean_squared_error')
+        cv_scores_mean = -cv_scores.mean()
+
+        print(f"Cross-validation scores (MSE): {-cv_scores}")
+        print(f"Mean CV MSE: {cv_scores_mean}")
+
+        # Check if this model has the smallest MSE
+        if cv_scores_mean < smallest_mse:
+            smallest_mse = cv_scores_mean
+            best_model = pipeline
+            best_degree = degree
+
+        # Plot results for each degree
+        plot_y_yhat(y_val.to_numpy(), cv_predicts)
+
+    end_time = time.time()
+    print(f"--- Elapsed {end_time - start_time} seconds to train the polynomial model---")
+
+    print(f'The Best Degree is: {best_degree}, with validation error: {smallest_mse}')
+    print(f"The Best Model is: {best_model}")
+
+    return best_model
+
+def validate_poly_regression(x_train, y_train, x_val, y_val, degree=2, regressor=None, max_features=None):
+    start_time = time.time()
+
+    # Default regressor (RidgeCV with defined alphas)
+    if regressor is None:
+        regressor = LassoCV(alphas=[1e-4, 1e-3, 1e-2, 1e-1], cv=10, max_iter=10000)
+
+    smallest_mse = float('inf')
+
+    pipeline = make_pipeline(PolynomialFeatures(degree), regressor)
+
+    pipeline.fit(x_train, y_train)
+
+    print(f'DEGREE {degree}\nno. of features: {pipeline.named_steps["polynomialfeatures"].n_output_features_}')
+
+    # Cross-validation
+    cv_predicts = cross_val_predict(pipeline, x_train, y_train, cv=10)
+    cv_scores = cross_val_score(pipeline, x_train, y_train, cv=10, scoring='neg_mean_squared_error')
+    cv_scores_mean = -cv_scores.mean()
+
+    print(f"Cross-validation scores (MSE): {-cv_scores}")
+    print(f"Mean CV MSE: {cv_scores_mean}")
+
+
+    # Plot results for each degree
+    plot_y_yhat(y_val.to_numpy(), cv_predicts)
+
+    end_time = time.time()
+    print(f"--- Elapsed {end_time - start_time} seconds to train the polynomial model---")
+
+    return pipeline
+
+def run_poly_regression_for_multiple_degrees(df, degree_range, num_runs):
+    """
+    Run polynomial regression for a range of degrees and visualize the results.
+    """
+    all_results = []
+
+    for run in range(num_runs):
+        print(f"\nRunning Polynomial regression for run {run + 1}/{num_runs}")
+
+        x_train, x_test, y_train, y_test = divide_data_sets_old(df)
+
+        run_results = []
+
+        for degree in degree_range:
+            print(f"\nRunning polynomial regression for degree = {degree}")
+            pipeline = validate_poly_regression(x_train, y_train, x_test, y_test, degree=degree)
+            
+            # Collect mean CV MSE for this degree
+            cv_scores = cross_val_score(pipeline, x_train, y_train, cv=10, scoring='neg_mean_squared_error')
+            mean_cv_mse = -cv_scores.mean()
+            run_results.append(mean_cv_mse)
+
+        all_results.append(run_results)
+
+    # Convert results to DataFrame for easy handling
+    results_df = pd.DataFrame(all_results).T  # Transpose to have k values as rows
+
+    # Plot the graph
+    plt.figure(figsize=(10, 6))
+    for run in range(num_runs):
+        plt.plot(degree_range, results_df[run], marker='o', label=f'Run {run + 1}')
+        
+    plt.xlabel('Degree')
+    plt.ylabel('Mean CV MSE')
+    plt.title(f'Mean CV MSE vs. Degree for Polynomial ({num_runs} Runs)')
+    plt.xticks(degree_range)
+    plt.grid()
+    plt.legend(title='Runs')
+    plt.show()
+
+def validate_knn_regression(x_train, y_train, x_val, y_val, k=30):
+    print("K-Nearest Neighbors Regressor")
+
+    start_time = time.time()
+
+    pipeline = make_pipeline(KNeighborsRegressor(n_neighbors=k))
+
+    pipeline.fit(x_train, y_train)
+
+    # Cross-validation
+    cv_predicts = cross_val_predict(pipeline, x_train, y_train, cv=10)
+    cv_scores = cross_val_score(pipeline, x_train, y_train, cv=10, scoring='neg_mean_squared_error')
+    cv_scores_mean = -cv_scores.mean()
+
+    print(f"Cross-validation scores (MSE): {-cv_scores}")
+    print(f"Mean CV MSE: {cv_scores_mean}")
+
+    print("Number of Neighbors = " + str(k))
+
+    end_time = time.time()
+    print("--- Elapsed %s seconds to train the KNN model---" % (end_time - start_time))
+
+    plot_y_yhat(y_val.to_numpy(), cv_predicts)
+
+    return pipeline
+
+def validate_knn_with_different_k(x_train, y_train, x_val, y_val, k_values):
+    """Run KNN regression for different values of k and plot histogram of MSE."""
+    mse_scores = []  # To store mean MSE for each k
+    k_neighbors = []  # To store k values for labeling
+
+    for k in k_values:
+        print(f"Running KNN with k={k}")
+        # Use the existing validate_knn_regression function
+        pipeline = make_pipeline(KNeighborsRegressor(n_neighbors=k))
+        pipeline.fit(x_train, y_train)
+
+        # Cross-validation
+        cv_scores = cross_val_score(pipeline, x_train, y_train, cv=10, scoring='neg_mean_squared_error')
+        mean_cv_mse = -cv_scores.mean()
+
+        print(f"Mean CV MSE for k={k}: {mean_cv_mse}")
+        
+        # Store results
+        mse_scores.append(mean_cv_mse)
+        k_neighbors.append(k)
+
+    # Plot the histogram
+    plt.figure(figsize=(10, 6))
+    plt.bar(k_neighbors, mse_scores, color='skyblue', edgecolor='black')
+    plt.xlabel('Number of Neighbors (k)')
+    plt.ylabel('Mean Cross-Validation MSE')
+    plt.title('KNN Performance for Different k-values')
+    plt.xticks(k_neighbors)  # Label bars with k values
+    plt.grid(axis='y', linestyle='--', alpha=0.7)
+    plt.show()
+
+    return mse_scores
+
+def run_knn_multiple_times(df, k_range, num_runs=10):
+    """
+    Run KNN for a range of k values multiple times and visualize the results.
+    Each line in the plot represents one run.
+    """
+    all_results = []
+
+    for run in range(num_runs):
+        print(f"\nRunning KNN regression for run {run + 1}/{num_runs}")
+
+        x_train, x_test, y_train, y_test = divide_data_sets_old(df)
+
+        run_results = []
+        
+        for k in k_range:
+            print(f"  Running KNN for k = {k}")
+            
+            # Initialize KNN Regressor
+            knn_regressor = KNeighborsRegressor(n_neighbors=k)
+            
+            # Cross-validation to compute MSE
+            cv_scores = cross_val_score(knn_regressor, x_train, y_train, cv=10, scoring='neg_mean_squared_error')
+            mean_cv_mse = -cv_scores.mean()  # Take the mean of negative MSE scores
+            run_results.append(mean_cv_mse)
+
+        all_results.append(run_results)
+
+    # Convert results to DataFrame for easy handling
+    results_df = pd.DataFrame(all_results).T  # Transpose to have k values as rows
+
+    # Plot the graph
+    plt.figure(figsize=(10, 6))
+    for run in range(num_runs):
+        plt.plot(k_range, results_df[run], marker='o', label=f'Run {run + 1}')
+        
+    plt.xlabel('Number of Neighbors (k)')
+    plt.ylabel('Mean CV MSE')
+    plt.title(f'Mean CV MSE vs. Number of Neighbors (k) for KNN ({num_runs} Runs)')
+    plt.xticks(k_range)
+    plt.grid()
+    plt.legend(title='Runs')
+    plt.show()
+
 
 
 
