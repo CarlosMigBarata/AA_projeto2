@@ -13,7 +13,8 @@ from sklearn.neighbors import  KNeighborsRegressor
 from sklearn.linear_model import RidgeCV, LassoCV
 from sklearn.preprocessing import StandardScaler
 from sklearn.metrics import mean_squared_error
-from sklearn.impute import KNNImputer, SimpleImputer
+from sklearn.experimental import enable_iterative_imputer
+from sklearn.impute import KNNImputer, SimpleImputer,IterativeImputer
 import pandas as pd
 import seaborn as sns
 import time
@@ -592,30 +593,45 @@ def run_knn_multiple_times(df, k_range, num_runs=10):
 def task3_1():
     df = pd.read_csv('machine-learning-nova-multiple-myeloma-survival/train_data.csv')
 
-    df_imputed_zero = impute_df_simple(df)
-    df_imputed_knn = impute_df_knn(df)
+    #É preciso fazer split primeiro
+    x_train, x_test, y_train, y_test = divide_data_sets_old(df)
+    split = [x_train, y_train, x_test, y_test]
+
+    diconst = impute_dfs(split,'constant')
+    dimean = impute_dfs(split,'mean')
+    diknn = impute_dfs(split,'knn')
+    diiter = impute_dfs(split,'iterative')
 
     print('BASELINE MODEL (LINEAR REGRESSION)')
     print('# Normal df #')
-    baselineModel(df)
+    linearRegressionTrainTestXValidation(x_train, y_train, x_test, y_test)
     print('# df imputed with zeros #')
-    baselineModel(df_imputed_zero)
+    linearRegressionTrainTestXValidation(diconst[0],diconst[1],diconst[2],diconst[3])
+    print('# df imputed with the mean #')
+    linearRegressionTrainTestXValidation(dimean[0],dimean[1],dimean[2],dimean[3])
     print('# df imputed knn #')
-    baselineModel(df_imputed_knn)
+    linearRegressionTrainTestXValidation(diknn[0],diknn[1],diknn[2],diknn[3])
+    print('# df imputed iterative #')
+    linearRegressionTrainTestXValidation(diiter[0],diiter[1],diiter[2],diiter[3])
 
-# Substitui NanN's por zeros
-def impute_df_simple(x):
-    imputer = SimpleImputer(missing_values=np.nan, add_indicator=False, strategy="constant", fill_value=0)
+def impute_df(x, imputer_name):
+    if imputer_name == 'constant' or imputer_name == 'mean':
+        imputer = SimpleImputer(missing_values=np.nan, add_indicator=False, strategy=imputer_name, fill_value=0)
+    elif imputer_name == 'knn':
+        imputer = KNNImputer(missing_values=np.nan, add_indicator=False)
+    elif imputer_name == 'iterative':
+        imputer = IterativeImputer(missing_values=np.nan, add_indicator=False, n_nearest_features=3, max_iter=1)
+
     df = imputer.fit_transform(x)
     df = pd.DataFrame(df,columns=x.columns,index=x.index)
     return df
 
-# Substitui pela media dos k vizinhos mais próximos (por defeito k=5)
-def impute_df_knn(x):
-    imputer = KNNImputer(missing_values=np.nan, add_indicator=False)
-    df = imputer.fit_transform(x)
-    df = pd.DataFrame(df,columns=x.columns,index=x.index)
-    return df
+def impute_dfs(dfs, imputer_name):
+    result = []
+    for df in dfs:
+        result.append(impute_df(df, imputer_name))
+
+    return result
 
 #runModel()
 task3_1()
