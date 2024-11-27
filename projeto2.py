@@ -13,6 +13,7 @@ from sklearn.neighbors import  KNeighborsRegressor
 from sklearn.linear_model import RidgeCV, LassoCV
 from sklearn.preprocessing import StandardScaler
 from sklearn.metrics import mean_squared_error
+from sklearn.impute import KNNImputer, SimpleImputer
 import pandas as pd
 import seaborn as sns
 import time
@@ -20,15 +21,15 @@ import matplotlib
 
 
 def runModel():
-    baselineModel()
-
-def baselineModel():
     # Load the dataset
     df = pd.read_csv('machine-learning-nova-multiple-myeloma-survival/train_data.csv')
-    
+
+    baselineModel(df)
+
+def baselineModel(df):
     # Visualize missing data
     #visualize_missing_data(df)
-    
+
     # Prepare data for training
     #x_train, x_val, x_test, y_train, y_val, y_test = divide_data_sets_old(df, 0.8, 0.5)~
     #x_train, x_val, x_test, y_train, y_val, y_test = divide_data_sets_old(df)
@@ -36,29 +37,29 @@ def baselineModel():
 
     #weights, bias, loss_history = train_with_gradient_descent_Loss(x_train, y_train, x_test, y_test)
     #y_test_pred = np.dot(x_test, weights) + bias
-    
+
     # Train and evaluate the model
     #model = linearRegressionTrainValTestSplit(x_train, y_train, x_val, y_val, x_test, y_test)
-    #model = linearRegressionTrainTestXValidation(x_train, y_train, x_test, y_test)
+    model = linearRegressionTrainTestXValidation(x_train, y_train, x_test, y_test)
     #model = validate_poly_regression(x_train, y_train, x_test, y_test)
     #run_poly_regression_for_multiple_degrees(df, range(1,4), 10)
-    model = validate_knn_regression(x_train, y_train, x_test, y_test)
+    #model = validate_knn_regression(x_train, y_train, x_test, y_test)
     #k_values = [5, 10, 30, 50, 100]
     #run_knn_multiple_times(df, k_values, 10)
 
 
     # Save the predictions to a CSV file
-    x_test_data = pd.read_csv('machine-learning-nova-multiple-myeloma-survival/test_data.csv')
-    x_test_data = x_test_data.drop(columns=["id", "GeneticRisk", "ComorbidityIndex", "TreatmentResponse"])
-    y_test_csv(model, x_test_data, 'Nonlinear-submission-03.csv')
+    #x_test_data = pd.read_csv('machine-learning-nova-multiple-myeloma-survival/test_data.csv')
+    #x_test_data = x_test_data.drop(columns=["id", "GeneticRisk", "ComorbidityIndex", "TreatmentResponse"])
+    #y_test_csv(model, x_test_data, 'Nonlinear-submission-03.csv')
 
     #weights, bias, loss_history = train_with_gradient_descent(x_train, y_train, x_test, y_test)
 
     #y_test_pred = np.dot(x_test, weights) + bias
     #save_predictions_to_csv(y_test_pred, 'cMSE-baseline-submission-00.csv')
-    
-    
-    
+
+
+
 def linearRegressionTrainValTestSplit(x_train, y_train, x_val, y_val, x_test, y_test):
 
     print("Linear Regression")
@@ -110,7 +111,7 @@ def linearRegressionTrainTestXValidation(x_train, y_train, x_test, y_test):
     plot_y_yhat(y_test.to_numpy(), cv_predicts)
 
     return pipeline
-        
+
 def plot_y_yhat(y_test, y_pred, plot_title="plot"):
     # Limit the number of points for visualization
     MAX = 500
@@ -134,15 +135,15 @@ def plot_y_yhat(y_test, y_pred, plot_title="plot"):
 
     plt.savefig(plot_title + '.pdf')
     plt.show()
-    
+
 def divide_data_sets(df, train_size, val_size):
     """Prepare the dataset by dropping unnecessary columns and handling missing data."""
     # Drop index column
     df = df.drop(columns=['Unnamed: 0'], errors='ignore')
-    
+
     # Drop rows with missing target values
     df = df.dropna(subset=['SurvivalTime'])
-    
+
     # Fill missing values in feature columns with median values
     for column in ['GeneticRisk', 'ComorbidityIndex', 'TreatmentResponse']:
         df[column] = df[column].fillna(df[column].median())
@@ -154,17 +155,17 @@ def divide_data_sets(df, train_size, val_size):
     # Split the data into training, validation, and test sets
     x_train, x_temp, y_train, y_temp = train_test_split(x, y, train_size=train_size, random_state=42)
     x_val, x_test, y_val, y_test = train_test_split(x_temp, y_temp, test_size=val_size / (1 - train_size), random_state=42)
-    
+
     return x_train, x_val, x_test, y_train, y_val, y_test
 
 
-    
+
 def divide_data_sets_old(df): ## more updated?
-    
+
     #TODO: Entender Melhor o que é para fazer aqui: Drop the columns containing the features with missing data and the censored data points, or missing survival time. How many points are there left?
     print("Number of Data Points In The Beginning: ", df.shape[0])
     filtered_df = df.drop(columns=["GeneticRisk", "ComorbidityIndex", "TreatmentResponse"])
-    filtered_df = filtered_df[filtered_df['Censored'] == 0].drop(columns=['Unnamed: 0']) 
+    filtered_df = filtered_df[filtered_df['Censored'] == 0].drop(columns=['Unnamed: 0'])
     filtered_df = filtered_df.dropna(subset=['SurvivalTime'])
 
     print("Number of Filtered Data Points: ", filtered_df.shape[0])
@@ -198,8 +199,8 @@ def divide_data_sets_old(df): ## more updated?
     #x_val, x_test, y_val, y_test= train_test_split(x_temp,y_temp,train_size=val_size)
 
     return x_train, x_remain, y_train, y_remain
-    #return x_train, x_val, x_test, y_train, y_val, y_test 
-    
+    #return x_train, x_val, x_test, y_train, y_val, y_test
+
 def y_test_csv(model,x_test,file_name):
     y_test_pred = model.predict(x_test)
     #print("Calculated TestFile cMSE: " + mean_squared_error(y_test_pred))
@@ -207,7 +208,7 @@ def y_test_csv(model,x_test,file_name):
     y_test_pred.index.name = 'id'
 
     y_test_pred.to_csv(file_name)
-    
+
 def error_metric(y, y_hat, c):
     import numpy as np
     err = y-y_hat
@@ -222,7 +223,7 @@ def get_score(actual, predicted):
     rmse = np.sqrt(mse)
     # Print the RMSE
     print("The calculated Root Mean Square Error (RMSE) is: " + str(rmse))
-    
+
 def visualize_missing_data(df):
     """Visualize missing data using missingno."""
     #msno.bar(df)
@@ -247,13 +248,13 @@ def compute_cmse_gradient(y_true, y_pred, c):
     """
     N = len(y_true)
     grad = np.zeros_like(y_pred)
-    
+
     for i in range(N):
         if c[i] == 0:  # Uncensored
             grad[i] = 2 * (y_pred[i] - y_true[i])
         else:  # Censored
             grad[i] = 2 * max(0, y_pred[i] - y_true[i])
-    
+
     return grad / N
 
 def gradient_descent(X, y, c, learning_rate=0.01, n_iter=100, lambda_ridge=0, lambda_lasso=0):
@@ -271,11 +272,11 @@ def gradient_descent(X, y, c, learning_rate=0.01, n_iter=100, lambda_ridge=0, la
         y_pred = np.dot(X, weights) + bias
         y_pred = np.array(y_pred).flatten()
         error = y - y_pred
-        
+
         # Compute cMSE gradient
         grad_w = -np.dot(X.T, compute_cmse_gradient(y, y_pred, c))
         grad_b = -np.sum(compute_cmse_gradient(y, y_pred, c))
-        
+
         # Add Ridge and Lasso regularization terms
         grad_w += lambda_ridge * 2 * weights  # Ridge
         #grad_w += lambda_lasso * np.sign(weights)  # Lasso
@@ -288,7 +289,7 @@ def gradient_descent(X, y, c, learning_rate=0.01, n_iter=100, lambda_ridge=0, la
         loss = np.mean((1 - c) * error**2 + c * np.maximum(0, error)**2)
         loss += lambda_ridge * np.sum(weights**2) + lambda_lasso * np.sum(np.abs(weights))
         loss_history.append(loss)
-    
+
     return weights, bias, loss_history
 
 def train_with_gradient_descent_Loss(x_train, y_train, x_test, y_test, learning_rate=0.01, n_iter=100, lambda_ridge=0, lambda_lasso=0):
@@ -296,9 +297,9 @@ def train_with_gradient_descent_Loss(x_train, y_train, x_test, y_test, learning_
     Train the model using gradient descent and cMSE loss.
     """
     # Extract censoring information
-    c_train = np.zeros_like(y_train)  
-    c_test = np.zeros_like(y_test)   
-    
+    c_train = np.zeros_like(y_train)
+    c_test = np.zeros_like(y_test)
+
     # Standardize features
     scaler = StandardScaler()
     x_train = scaler.fit_transform(x_train)
@@ -333,9 +334,9 @@ def train_with_gradient_descent(x_train, y_train, x_test, y_test, learning_rate=
     Train the model using gradient descent and cMSE loss.
     """
     # Extract censoring information
-    c_train = np.zeros_like(y_train)  
-    c_test = np.zeros_like(y_test)   
-    
+    c_train = np.zeros_like(y_train)
+    c_test = np.zeros_like(y_test)
+
     # Standardize features
     scaler = StandardScaler()
     x_train = scaler.fit_transform(x_train)
@@ -462,7 +463,7 @@ def run_poly_regression_for_multiple_degrees(df, degree_range, num_runs):
         for degree in degree_range:
             print(f"\nRunning polynomial regression for degree = {degree}")
             pipeline = validate_poly_regression(x_train, y_train, x_test, y_test, degree=degree)
-            
+
             # Collect mean CV MSE for this degree
             cv_scores = cross_val_score(pipeline, x_train, y_train, cv=10, scoring='neg_mean_squared_error')
             mean_cv_mse = -cv_scores.mean()
@@ -477,7 +478,7 @@ def run_poly_regression_for_multiple_degrees(df, degree_range, num_runs):
     plt.figure(figsize=(10, 6))
     for run in range(num_runs):
         plt.plot(degree_range, results_df[run], marker='o', label=f'Run {run + 1}')
-        
+
     plt.xlabel('Degree')
     plt.ylabel('Mean CV MSE')
     plt.title(f'Mean CV MSE vs. Degree for Polynomial ({num_runs} Runs)')
@@ -528,7 +529,7 @@ def validate_knn_with_different_k(x_train, y_train, x_val, y_val, k_values):
         mean_cv_mse = -cv_scores.mean()
 
         print(f"Mean CV MSE for k={k}: {mean_cv_mse}")
-        
+
         # Store results
         mse_scores.append(mean_cv_mse)
         k_neighbors.append(k)
@@ -558,13 +559,13 @@ def run_knn_multiple_times(df, k_range, num_runs=10):
         x_train, x_test, y_train, y_test = divide_data_sets_old(df)
 
         run_results = []
-        
+
         for k in k_range:
             print(f"  Running KNN for k = {k}")
-            
+
             # Initialize KNN Regressor
             knn_regressor = KNeighborsRegressor(n_neighbors=k)
-            
+
             # Cross-validation to compute MSE
             cv_scores = cross_val_score(knn_regressor, x_train, y_train, cv=10, scoring='neg_mean_squared_error')
             mean_cv_mse = -cv_scores.mean()  # Take the mean of negative MSE scores
@@ -579,7 +580,7 @@ def run_knn_multiple_times(df, k_range, num_runs=10):
     plt.figure(figsize=(10, 6))
     for run in range(num_runs):
         plt.plot(k_range, results_df[run], marker='o', label=f'Run {run + 1}')
-        
+
     plt.xlabel('Number of Neighbors (k)')
     plt.ylabel('Mean CV MSE')
     plt.title(f'Mean CV MSE vs. Number of Neighbors (k) for KNN ({num_runs} Runs)')
@@ -588,7 +589,33 @@ def run_knn_multiple_times(df, k_range, num_runs=10):
     plt.legend(title='Runs')
     plt.show()
 
+def task3_1():
+    df = pd.read_csv('machine-learning-nova-multiple-myeloma-survival/train_data.csv')
 
+    df_imputed_zero = impute_df_simple(df)
+    df_imputed_knn = impute_df_knn(df)
 
+    print('BASELINE MODEL (LINEAR REGRESSION)')
+    print('# Normal df #')
+    baselineModel(df)
+    print('# df imputed with zeros #')
+    baselineModel(df_imputed_zero)
+    print('# df imputed knn #')
+    baselineModel(df_imputed_knn)
 
-runModel()
+# Substitui NanN's por zeros
+def impute_df_simple(x):
+    imputer = SimpleImputer(missing_values=np.nan, add_indicator=False, strategy="constant", fill_value=0)
+    df = imputer.fit_transform(x)
+    df = pd.DataFrame(df,columns=x.columns,index=x.index)
+    return df
+
+# Substitui pela media dos k vizinhos mais próximos (por defeito k=5)
+def impute_df_knn(x):
+    imputer = KNNImputer(missing_values=np.nan, add_indicator=False)
+    df = imputer.fit_transform(x)
+    df = pd.DataFrame(df,columns=x.columns,index=x.index)
+    return df
+
+#runModel()
+task3_1()
