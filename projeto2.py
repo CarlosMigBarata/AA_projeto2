@@ -22,12 +22,12 @@ import matplotlib
 
 
 def runModel():
+    baselineModel()
+
+def baselineModel():
     # Load the dataset
     df = pd.read_csv('machine-learning-nova-multiple-myeloma-survival/train_data.csv')
 
-    baselineModel(df)
-
-def baselineModel(df):
     # Visualize missing data
     #visualize_missing_data(df)
 
@@ -593,9 +593,15 @@ def run_knn_multiple_times(df, k_range, num_runs=10):
 def task3_1():
     df = pd.read_csv('machine-learning-nova-multiple-myeloma-survival/train_data.csv')
 
-    #É preciso fazer split primeiro
-    x_train, x_test, y_train, y_test = divide_data_sets_old(df)
-    split = [x_train, y_train, x_test, y_test]
+    #É preciso fazer split antes do impute
+    X = df.drop(columns=['SurvivalTime','Censored'])
+    y = df[['SurvivalTime']]
+
+    #80% train 10% validation 10% test
+    x_train, x_temp, y_train, y_temp = train_test_split(X,y, train_size=0.8)
+    x_val, x_test, y_val, y_test = train_test_split(x_temp,y_temp, test_size=0.5)
+
+    split = [x_train, y_train, x_val, y_val]
 
     diconst = impute_dfs(split,'constant')
     dimean = impute_dfs(split,'mean')
@@ -603,16 +609,43 @@ def task3_1():
     diiter = impute_dfs(split,'iterative')
 
     print('BASELINE MODEL (LINEAR REGRESSION)')
-    print('# Normal df #')
-    linearRegressionTrainTestXValidation(x_train, y_train, x_test, y_test)
     print('# df imputed with zeros #')
-    linearRegressionTrainTestXValidation(diconst[0],diconst[1],diconst[2],diconst[3])
+    zeros_pipeline = linearRegressionTrainTestXValidation(diconst[0],diconst[1],diconst[2],diconst[3])
     print('# df imputed with the mean #')
-    linearRegressionTrainTestXValidation(dimean[0],dimean[1],dimean[2],dimean[3])
+    mean_pipeline = linearRegressionTrainTestXValidation(dimean[0],dimean[1],dimean[2],dimean[3])
     print('# df imputed knn #')
-    linearRegressionTrainTestXValidation(diknn[0],diknn[1],diknn[2],diknn[3])
+    knn_pipeline = linearRegressionTrainTestXValidation(diknn[0],diknn[1],diknn[2],diknn[3])
     print('# df imputed iterative #')
-    linearRegressionTrainTestXValidation(diiter[0],diiter[1],diiter[2],diiter[3])
+    iter_pipeline = linearRegressionTrainTestXValidation(diiter[0],diiter[1],diiter[2],diiter[3])
+
+    ''' 
+    #Vamos tirar os NaN's do test set
+    x_test = x_test.dropna()
+    y_test = y_test.dropna()
+    
+    idx_test = x_test.index.intersection(y_test.index) # Encontrar linhas sem NaN's em ambos
+
+    x_test = x_test.loc[idx_test]
+    y_test = y_test.loc[idx_test]
+
+
+    print('### cMSE test set ###')
+    print('# df imputed with zeros #')
+    cv_scores_zero = cross_val_score(zeros_pipeline, x_test, y_test, cv=10, scoring='neg_mean_squared_error')
+    print('mean CV MSE:', -cv_scores_zero.mean())
+
+    print('# df imputed with the mean #')
+    cv_scores_mean = cross_val_score(mean_pipeline, x_test, y_test, cv=10, scoring='neg_mean_squared_error')
+    print('mean CV MSE:', -cv_scores_mean.mean())
+
+    print('# df imputed iterative #')
+    cv_scores_knn = cross_val_score(knn_pipeline, x_test, y_test, cv=10, scoring='neg_mean_squared_error')
+    print('mean CV MSE:', -cv_scores_knn.mean())
+
+    print('# df imputed iterative #')
+    cv_scores_iter = cross_val_score(iter_pipeline, x_test, y_test, cv=10, scoring='neg_mean_squared_error')
+    print('mean CV MSE:', -cv_scores_iter.mean())
+    ''' 
 
 def impute_df(x, imputer_name):
     if imputer_name == 'constant' or imputer_name == 'mean':
@@ -635,3 +668,4 @@ def impute_dfs(dfs, imputer_name):
 
 #runModel()
 task3_1()
+
