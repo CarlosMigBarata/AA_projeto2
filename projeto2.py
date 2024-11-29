@@ -429,7 +429,7 @@ def validate_poly_regression(x_train, y_train, x_val, y_val, degree=2, regressor
 
     pipeline = make_pipeline(PolynomialFeatures(degree), regressor)
 
-    pipeline.fit(x_train, y_train)
+    pipeline.fit(x_train, y_train)#.values.ravel())
 
     print(f'DEGREE {degree}\nno. of features: {pipeline.named_steps["polynomialfeatures"].n_output_features_}')
 
@@ -626,7 +626,11 @@ def task3_1():
     linearRegressionTrainTestXValidation(diiter[0],diiter[1],diiter[2],diiter[3])
     
 
-
+    #O melhor método foi o mean, por isso vamos usá-lo nos melhor modelos da task 2
+    print('### Polynomial Reagression with mean imputation ###')
+    validate_poly_regression(dimean[0],dimean[1],dimean[2],dimean[3], degree=2) 
+    print('### knn with mean imputation ###')
+    validate_knn_regression(dimean[0],dimean[1],dimean[2],dimean[3], k=30)
 
 
 def impute_df(x, imputer_name):
@@ -651,64 +655,3 @@ def impute_dfs(dfs, imputer_name):
 #runModel()
 task3_1()
 
-
-
-
-''''
-
-def task3_1():
-    df = pd.read_csv('machine-learning-nova-multiple-myeloma-survival/train_data.csv')
-
-    #É preciso fazer split antes do impute
-    X = df.drop(columns=['SurvivalTime','Censored'])
-    y = df[['SurvivalTime']]
-
-    #80% train 10% validation 10% test
-    x_train, x_temp, y_train, y_temp = train_test_split(X,y, train_size=0.8)
-    x_val, x_test, y_val, y_test = train_test_split(x_temp,y_temp, test_size=0.5)
-
-    split = [x_train, y_train, x_val, y_val]
-
-    diconst = impute_dfs(split,'constant')
-    dimean = impute_dfs(split,'mean')
-    diknn = impute_dfs(split,'knn')
-    diiter = impute_dfs(split,'iterative')
-
-    print('BASELINE MODEL (LINEAR REGRESSION)')
-    print('# df imputed with zeros #')
-    zeros_pipeline = linearRegressionTrainTestXValidation(diconst[0],diconst[1],diconst[2],diconst[3])
-    print('# df imputed with the mean #')
-    mean_pipeline = linearRegressionTrainTestXValidation(dimean[0],dimean[1],dimean[2],dimean[3])
-    print('# df imputed knn #')
-    knn_pipeline = linearRegressionTrainTestXValidation(diknn[0],diknn[1],diknn[2],diknn[3])
-    print('# df imputed iterative #')
-    iter_pipeline = linearRegressionTrainTestXValidation(diiter[0],diiter[1],diiter[2],diiter[3])
-
-    #Vamos tirar os NaN's do test set
-    x_test = x_test.dropna()
-    y_test = y_test.dropna()
-    
-    idx_test = x_test.index.intersection(y_test.index) # Encontrar linhas sem NaN's em ambos
-
-    x_test = x_test.loc[idx_test]
-    y_test = y_test.loc[idx_test]
-
-
-    print('### cMSE test set ###')
-    print('# df imputed with zeros #')
-    cv_scores_zero = cross_val_score(zeros_pipeline, x_test, y_test, cv=10, scoring='neg_mean_squared_error')
-    print('mean CV MSE:', -cv_scores_zero.mean())
-
-    print('# df imputed with the mean #')
-    cv_scores_mean = cross_val_score(mean_pipeline, x_test, y_test, cv=10, scoring='neg_mean_squared_error')
-    print('mean CV MSE:', -cv_scores_mean.mean())
-
-    print('# df imputed iterative #')
-    cv_scores_knn = cross_val_score(knn_pipeline, x_test, y_test, cv=10, scoring='neg_mean_squared_error')
-    print('mean CV MSE:', -cv_scores_knn.mean())
-
-    print('# df imputed iterative #')
-    cv_scores_iter = cross_val_score(iter_pipeline, x_test, y_test, cv=10, scoring='neg_mean_squared_error')
-    print('mean CV MSE:', -cv_scores_iter.mean())
-
-'''
