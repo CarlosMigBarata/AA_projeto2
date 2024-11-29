@@ -1,0 +1,195 @@
+pergunta
+
+def linearRegressionTrainTestXValidation(x_train, y_train, x_test, y_test):
+
+    print("Linear Regression")
+    #start_time = time.time()
+
+    pipeline = Pipeline([
+    ('scaler', StandardScaler()),  # Normalizes the features
+    ('regressor', LinearRegression())
+    ])
+
+    pipeline.fit(x_train, y_train)
+
+    cv_predicts = cross_val_predict(pipeline, x_train, y_train, cv=10)
+    cv_scores = cross_val_score(pipeline, x_train, y_train, cv=10, scoring='neg_mean_squared_error')
+
+    print(f"Cross-validation scores (MSE): {-cv_scores}")
+    print(f"Mean CV MSE: {-cv_scores.mean():.4f}")
+
+    #end_time = time.time()
+    #print("--- Elapsed %s seconds to train the linear model---" % (end_time - start_time))
+
+    plot_y_yhat(y_test.to_numpy(), cv_predicts)
+
+    return pipeline
+def task3_1():
+    df = pd.read_csv('machine-learning-nova-multiple-myeloma-survival/train_data.csv')
+
+    #É preciso fazer split antes do impute
+    X = df.drop(columns=['SurvivalTime','Censored'])
+    y = df[['SurvivalTime']]
+
+    #80% train 10% validation 10% test
+    x_train, x_temp, y_train, y_temp = train_test_split(X,y, train_size=0.8)
+    x_val, x_test, y_val, y_test = train_test_split(x_temp,y_temp, test_size=0.5)
+
+    split = [x_train, y_train, x_val, y_val]
+
+    diconst = impute_dfs(split,'constant')
+    dimean = impute_dfs(split,'mean')
+    diknn = impute_dfs(split,'knn')
+    diiter = impute_dfs(split,'iterative')
+
+    print('BASELINE MODEL (LINEAR REGRESSION)')
+
+    print('### cMSE test set ###')
+    print('# df imputed with zeros #')
+    cv_scores_zero = linearRegressionTrainTestXValidationReturnsScore(diconst, x_test, y_test)
+    print('mean CV MSE:', -cv_scores_zero.mean())
+
+    print('# df imputed with the mean #')
+    cv_scores_mean = linearRegressionTrainTestXValidationReturnsScore(dimean, x_test, y_test)
+    print('mean CV MSE:', -cv_scores_mean.mean())
+
+    print('# df imputed iterative #')
+    cv_scores_knn = linearRegressionTrainTestXValidationReturnsScore(diknn, x_test, y_test)
+    print('mean CV MSE:', -cv_scores_knn.mean())
+
+    print('# df imputed iterative #')
+    cv_scores_iter = linearRegressionTrainTestXValidationReturnsScore(diiter, x_test, y_test)
+    print('mean CV MSE:', -cv_scores_iter.mean())
+    
+    
+def linearRegressionTrainTestXValidationReturnsScore(values, x_test, y_test):
+    print("\nvalidation score\n")
+    pipeline = linearRegressionTrainTestXValidation(values[0], values[1], values[2], values[3])
+    
+    #Vamos tirar os NaN's do test set
+    x_test = x_test.dropna()
+    y_test = y_test.dropna()
+    
+    idx_test = x_test.index.intersection(y_test.index) # Encontrar linhas sem NaN's em ambos
+
+    x_test = x_test.loc[idx_test]
+    y_test = y_test.loc[idx_test]
+    
+    print("\ntest score\n")
+    print(pipeline)
+    
+    return cross_val_score(pipeline, x_test, y_test, cv=10, scoring='neg_mean_squared_error')
+when i try to run the function task3_1(), it returns this values:
+BASELINE MODEL (LINEAR REGRESSION)
+### cMSE test set ###
+# df imputed with zeros #
+validation score
+Linear Regression
+Cross-validation scores (MSE): [6.37293404 8.30800137 7.16335164 5.95941332 8.38897563 6.13069904
+ 5.28869842 8.12236115 7.06999734 5.79870702]
+Mean CV MSE: 6.8603
+test score: mean CV MSE: 3.677672288839856
+# df imputed with the mean #
+validation score
+Linear Regression
+Cross-validation scores (MSE): [1.20574054 2.9344553  2.32954416 2.37609593 3.57144071 1.34953637
+ 1.8346595  2.83688788 2.05642254 0.77009041]
+Mean CV MSE: 2.1265
+test score: mean CV MSE: 3.677672288839856
+# df imputed iterative #
+validation score
+Linear Regression
+Cross-validation scores (MSE): [1.22529236 2.96510692 2.34156258 2.41317047 3.62116043 1.35693883
+ 1.89456379 2.82890453 2.06697669 0.86651744]
+Mean CV MSE: 2.1580
+test score: mean CV MSE: 3.677672288839856
+# df imputed iterative #
+validation score
+Linear Regression
+Cross-validation scores (MSE): [1.20333349 2.93513688 2.32900647 2.37606171 3.57810021 1.36585029
+ 1.86771803 2.75728118 2.04831544 0.75909128]
+Mean CV MSE: 2.1220
+test score: mean CV MSE: 3.677672288839856
+why is my test score always the same?
+
+
+The issue where the test score always remains the same across different imputations likely arises due to how the **test set** is processed or how the `linearRegressionTrainTestXValidationReturnsScore` function is handling the pipeline. Let me break it down and suggest potential fixes.
+
+### Observations and Key Issues:
+
+1. **Test Set Dropping NaNs**:  
+   In `linearRegressionTrainTestXValidationReturnsScore`, you drop NaN rows from the test set:
+   ```python
+   x_test = x_test.dropna()
+   y_test = y_test.dropna()
+   ```
+   This might be removing important data from the test set, or the indices between `x_test` and `y_test` might not match correctly due to prior transformations.
+
+2. **Pipeline Reuse**:  
+   The `pipeline` is trained on the training data (`values[0]` and `values[1]`) in `linearRegressionTrainTestXValidation`. However, during the test scoring, you are only passing the **trained pipeline** and re-evaluating on the same `x_test` and `y_test`. It does not utilize different imputations or adjustments made earlier.
+
+3. **Cross-validation on the Test Set**:  
+   You are applying cross-validation (`cross_val_score`) on the **test set**:
+   ```python
+   return cross_val_score(pipeline, x_test, y_test, cv=10, scoring='neg_mean_squared_error')
+   ```
+   Cross-validation should be applied only on the training/validation sets. The test set is meant for a final single evaluation. By applying cross-validation on the test set, you might be introducing inconsistencies.
+
+4. **Imputation Logic**:  
+   In `impute_dfs`, it is unclear if you are imputing values for the test set. If the test set is not imputed consistently with the training set, it might lead to unexpected results.
+
+---
+
+### Recommended Fixes:
+
+Here’s how to fix these issues:
+
+1. **Impute Test Set**:  
+   Ensure the test set is imputed using the same strategy as the training set. For example:
+   ```python
+   x_test = impute_with_strategy(x_test, strategy_used_for_training)
+   ```
+
+2. **Avoid Cross-Validation on Test Set**:  
+   Replace the `cross_val_score` on the test set with a direct evaluation of the pipeline:
+   ```python
+   test_score = mean_squared_error(y_test, pipeline.predict(x_test))
+   print(f"Test MSE: {test_score}")
+   return test_score
+   ```
+
+3. **Ensure Consistent Preprocessing**:  
+   Pass the test set through the trained pipeline, which includes scaling and the regression model:
+   ```python
+   predictions = pipeline.predict(x_test)
+   mse = mean_squared_error(y_test, predictions)
+   ```
+
+4. **Adjust `linearRegressionTrainTestXValidationReturnsScore`**:  
+   Update it to evaluate the pipeline correctly:
+   ```python
+   def linearRegressionTrainTestXValidationReturnsScore(values, x_test, y_test):
+       print("\nValidation score\n")
+       pipeline = linearRegressionTrainTestXValidation(values[0], values[1], values[2], values[3])
+
+       # Impute test set consistently
+       x_test = impute_with_strategy(x_test, strategy_used_for_training)
+
+       # Align indices of x_test and y_test
+       idx_test = x_test.index.intersection(y_test.index)
+       x_test = x_test.loc[idx_test]
+       y_test = y_test.loc[idx_test]
+
+       # Test score (no CV)
+       print("\nTest score\n")
+       predictions = pipeline.predict(x_test)
+       test_mse = mean_squared_error(y_test, predictions)
+       print(f"Test MSE: {test_mse:.4f}")
+       
+       return test_mse
+   ```
+
+---
+
+### Likely Root Cause:
+The primary reason for the same test score across imputations is that the `x_test` and `y_test` remain unchanged, or the `cross_val_score` on the test set does not consider the imputation differences applied earlier. By processing the test set consistently with the training set, you should observe differences in test performance based on the imputation method.

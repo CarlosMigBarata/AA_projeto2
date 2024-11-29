@@ -112,6 +112,8 @@ def linearRegressionTrainTestXValidation(x_train, y_train, x_test, y_test):
     plot_y_yhat(y_test.to_numpy(), cv_predicts)
 
     return pipeline
+    
+    
 
 def plot_y_yhat(y_test, y_pred, plot_title="plot"):
     # Limit the number of points for visualization
@@ -598,6 +600,70 @@ def task3_1():
     y = df[['SurvivalTime']]
 
     #80% train 10% validation 10% test
+    x_train, x_test, y_train, y_test = train_test_split(X,y, train_size=0.9)
+    #x_val, x_test, y_val, y_test = train_test_split(x_temp,y_temp, test_size=0.5)
+
+    split = [x_train, y_train, x_test, y_test]
+
+    diconst = impute_dfs(split,'constant')
+    dimean = impute_dfs(split,'mean')
+    diknn = impute_dfs(split,'knn')
+    diiter = impute_dfs(split,'iterative')
+
+
+    print('### cMSE test set ###')
+    print('BASELINE MODEL (LINEAR REGRESSION)')
+    print('# df imputed with zeros #')
+    linearRegressionTrainTestXValidation(diconst[0],diconst[1],diconst[2],diconst[3])
+    
+    print('# df imputed with the mean #')
+    linearRegressionTrainTestXValidation(dimean[0],dimean[1],dimean[2],dimean[3])
+    
+    print('# df imputed knn #')
+    linearRegressionTrainTestXValidation(diknn[0],diknn[1],diknn[2],diknn[3])
+    
+    print('# df imputed iterative #')
+    linearRegressionTrainTestXValidation(diiter[0],diiter[1],diiter[2],diiter[3])
+    
+
+
+
+
+def impute_df(x, imputer_name):
+    if imputer_name == 'constant' or imputer_name == 'mean':
+        imputer = SimpleImputer(missing_values=np.nan, add_indicator=False, strategy=imputer_name, fill_value=0)
+    elif imputer_name == 'knn':
+        imputer = KNNImputer(missing_values=np.nan, add_indicator=False)
+    elif imputer_name == 'iterative':
+        imputer = IterativeImputer(missing_values=np.nan, add_indicator=False, n_nearest_features=3, max_iter=1)
+
+    df = imputer.fit_transform(x)
+    df = pd.DataFrame(df,columns=x.columns,index=x.index)
+    return df
+
+def impute_dfs(dfs, imputer_name):
+    result = []
+    for df in dfs:
+        result.append(impute_df(df, imputer_name))
+
+    return result
+
+#runModel()
+task3_1()
+
+
+
+
+''''
+
+def task3_1():
+    df = pd.read_csv('machine-learning-nova-multiple-myeloma-survival/train_data.csv')
+
+    #É preciso fazer split antes do impute
+    X = df.drop(columns=['SurvivalTime','Censored'])
+    y = df[['SurvivalTime']]
+
+    #80% train 10% validation 10% test
     x_train, x_temp, y_train, y_temp = train_test_split(X,y, train_size=0.8)
     x_val, x_test, y_val, y_test = train_test_split(x_temp,y_temp, test_size=0.5)
 
@@ -618,7 +684,6 @@ def task3_1():
     print('# df imputed iterative #')
     iter_pipeline = linearRegressionTrainTestXValidation(diiter[0],diiter[1],diiter[2],diiter[3])
 
-    ''' 
     #Vamos tirar os NaN's do test set
     x_test = x_test.dropna()
     y_test = y_test.dropna()
@@ -645,27 +710,5 @@ def task3_1():
     print('# df imputed iterative #')
     cv_scores_iter = cross_val_score(iter_pipeline, x_test, y_test, cv=10, scoring='neg_mean_squared_error')
     print('mean CV MSE:', -cv_scores_iter.mean())
-    ''' 
 
-def impute_df(x, imputer_name):
-    if imputer_name == 'constant' or imputer_name == 'mean':
-        imputer = SimpleImputer(missing_values=np.nan, add_indicator=False, strategy=imputer_name, fill_value=0)
-    elif imputer_name == 'knn':
-        imputer = KNNImputer(missing_values=np.nan, add_indicator=False)
-    elif imputer_name == 'iterative':
-        imputer = IterativeImputer(missing_values=np.nan, add_indicator=False, n_nearest_features=3, max_iter=1)
-
-    df = imputer.fit_transform(x)
-    df = pd.DataFrame(df,columns=x.columns,index=x.index)
-    return df
-
-def impute_dfs(dfs, imputer_name):
-    result = []
-    for df in dfs:
-        result.append(impute_df(df, imputer_name))
-
-    return result
-
-#runModel()
-task3_1()
-
+'''
