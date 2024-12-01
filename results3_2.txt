@@ -11,4 +11,7 @@ meanImoute: mean = 5.2448
 
 minSamplesSplit_5: mean= 5.0405
 minSampleLeaf_5: mean = 4.7178
+minSampleLeaf_5 + depth1000: mean = 4.5583
+
+
 

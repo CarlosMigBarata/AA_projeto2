@@ -681,11 +681,11 @@ def run_task():
     
     #pipeline, mean = validate_poly_regression(diknn[0], diknn[1], diknn[2], diknn[3])
     
-    #pipeline, mean = train_hist_gradient_boosting(split[0], split[1], split[2], split[3])
+    #pipeline, mean = train_hist_gradient_boosting(diiter[0], diiter[1], diiter[2], diiter[3])
     
     #pipeline, mean = train_catboost(split[0], split[1], split[2], split[3])
     
-    #pipeline, mean = train_decision_tree(diiter[0], diiter[1], diiter[2], diiter[3])
+    #pipeline, mean = train_decision_tree(split[0], split[1], split[2], split[3])
     
     pipeline, mean = train_random_forest(split[0], split[1], split[2], split[3])
     
@@ -776,7 +776,7 @@ def train_decision_tree(x_train, y_train, x_test, y_test):
     Train and evaluate the decision tree model.
     """
     print("Training decision tree...")
-    pipeline = DecisionTreeRegressor(random_state=42)
+    pipeline = DecisionTreeRegressor(min_weight_fraction_leaf=0.3)
 
     # Fit the model
     pipeline.fit(x_train, y_train)
@@ -799,7 +799,7 @@ def train_random_forest(x_train, y_train, x_test, y_test):
     Train and evaluate the random forest model.
     """
     print("Training random forest...")
-    pipeline = RandomForestRegressor(n_estimators=100, max_depth=100 ,min_samples_leaf= 5, random_state=42)
+    pipeline = RandomForestRegressor(n_estimators=100)
 
     # Fit the model
     pipeline.fit(x_train, y_train)
@@ -832,6 +832,7 @@ def task3_2():
     #hist_model, hist_mse = train_hist_gradient_boosting(x_train, y_train, x_test, y_test)
     
     execute_and_plot_10_runs(run_task, 10)
+
 
     # Train CatBoostRegressor
     #catboost_model, catboost_mse = train_catboost(x_train, y_train, x_test, y_test)
