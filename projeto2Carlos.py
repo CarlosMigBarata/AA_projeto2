@@ -681,13 +681,13 @@ def run_task():
     
     #pipeline, mean = validate_poly_regression(diknn[0], diknn[1], diknn[2], diknn[3])
     
-    #pipeline, mean = train_hist_gradient_boosting(diiter[0], diiter[1], diiter[2], diiter[3])
+    #pipeline, mean = train_hist_gradient_boosting(split[0], split[1], split[2], split[3])
     
-    #pipeline, mean = train_catboost(split[0], split[1], split[2], split[3])
+    pipeline, mean = train_catboost(diiter[0], diiter[1], diiter[2], diiter[3])
     
     #pipeline, mean = train_decision_tree(split[0], split[1], split[2], split[3])
     
-    pipeline, mean = train_random_forest(split[0], split[1], split[2], split[3])
+    #pipeline, mean = train_random_forest(split[0], split[1], split[2], split[3])
     
     return mean
 
@@ -716,10 +716,10 @@ def execute_and_plot_10_runs(task_function, runs=10):
     # Plot the results
     plt.figure(figsize=(10, 6))
     plt.plot(range(1, runs + 1), scores, marker='o', label="Test Scores")
-    plt.axhline(y=scores.mean(), color='r', linestyle='--', label=f"Mean Test Score: {scores.mean():.4f}")
+    plt.axhline(y=scores.mean(), color='r', linestyle='--', label=f"Score: {scores.mean():.4f}")
     plt.title("Test Scores Across 10 Runs")
     plt.xlabel("Run")
-    plt.ylabel("Test MSE")
+    plt.ylabel("Score")
     plt.xticks(range(1, runs + 1))
     plt.legend()
     plt.grid(True)
@@ -731,7 +731,7 @@ def train_hist_gradient_boosting(x_train, y_train, x_test, y_test):
     Train and evaluate the HistGradientBoostingRegressor model.
     """
     print("Training HistGradientBoostingRegressor...")
-    pipeline = HistGradientBoostingRegressor()
+    pipeline = HistGradientBoostingRegressor(l2_regularization=2)
 
     # Fit the model
     pipeline.fit(x_train, y_train.values.ravel())
@@ -753,7 +753,7 @@ def train_catboost(x_train, y_train, x_test, y_test):
     Train and evaluate the CatBoostRegressor model.
     """
     print("Training CatBoostRegressor...")
-    pipeline = CatBoostRegressor(verbose=0, random_state=42)
+    pipeline = CatBoostRegressor(verbose=0, l2_leaf_reg=2) #it has verbose=0
 
     # Fit the model
     pipeline.fit(x_train, y_train)
@@ -776,7 +776,7 @@ def train_decision_tree(x_train, y_train, x_test, y_test):
     Train and evaluate the decision tree model.
     """
     print("Training decision tree...")
-    pipeline = DecisionTreeRegressor(min_weight_fraction_leaf=0.3)
+    pipeline = DecisionTreeRegressor()
 
     # Fit the model
     pipeline.fit(x_train, y_train)
@@ -817,6 +817,52 @@ def train_random_forest(x_train, y_train, x_test, y_test):
 
     return pipeline, cv_scores_mean
 
+def catBoostRegAFT():
+    df = pd.read_csv('machine-learning-nova-multiple-myeloma-survival/train_data.csv')
+
+    # Features and target variables
+    X = df.drop(columns=['SurvivalTime', 'Censored'])
+    y = df[['SurvivalTime', 'Censored']]
+
+    # Split into train and test sets
+    X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
+
+    # Initialize CatBoost AFT model
+    model = CatBoostRegressor(
+        loss_function='AFT',
+        aft_loss_params={
+            'distribution': 'log-logistic',
+            'sigma': 1.0
+        },
+        iterations=500,
+        learning_rate=0.1,
+        depth=6,
+        verbose=100
+    )
+
+    # Train the model
+    model.fit(X_train, y_train, verbose=True)
+
+    cv_predicts = cross_val_predict(model, X_train, y_train, cv=10)
+    cv_scores = cross_val_score(model, X_train, y_train, cv=10, scoring='neg_mean_squared_error')
+    cv_scores_mean = -cv_scores.mean()
+
+    # Predict survival times
+    y_pred = model.predict(X_test)
+
+    # Evaluate model
+    #mse = mean_squared_error(y_test['SurvivalTime'], y_pred)
+    print(f"CV score: {cv_scores_mean:.4f}")
+
+    # Visualize true vs predicted survival times
+    plt.scatter(y_test['SurvivalTime'], y_pred, alpha=0.7, color='blue')
+    plt.plot([y_test['SurvivalTime'].min(), y_test['SurvivalTime'].max()], [y_test['SurvivalTime'].min(), y_test['SurvivalTime'].max()], color='red', linestyle='--')
+    plt.xlabel('True Survival Times')
+    plt.ylabel('Predicted Survival Times')
+    plt.title('True vs Predicted Survival Times')
+    plt.grid(alpha=0.3)
+    plt.show()
+
 
 def task3_2():
     """
@@ -833,6 +879,9 @@ def task3_2():
     
     execute_and_plot_10_runs(run_task, 10)
 
+
+    if False: #IMPORTANT
+        catBoostRegAFT()
 
     # Train CatBoostRegressor
     #catboost_model, catboost_mse = train_catboost(x_train, y_train, x_test, y_test)
