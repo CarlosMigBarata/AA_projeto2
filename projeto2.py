@@ -15,6 +15,9 @@ from sklearn.preprocessing import StandardScaler
 from sklearn.metrics import mean_squared_error
 from sklearn.experimental import enable_iterative_imputer
 from sklearn.impute import KNNImputer, SimpleImputer,IterativeImputer
+from sklearn.decomposition import PCA
+from sklearn.manifold import Isomap
+from sklearn.base import BaseEstimator
 import pandas as pd
 import seaborn as sns
 import time
@@ -652,6 +655,87 @@ def impute_dfs(dfs, imputer_name):
 
     return result
 
+def task4_1():
+    df = pd.read_csv('machine-learning-nova-multiple-myeloma-survival/train_data.csv')
+
+    X = df.drop(columns=['SurvivalTime','Censored'])
+    y = df[['SurvivalTime']]
+
+    x_train, x_test, y_train, y_test = train_test_split(X,y, train_size=0.9)
+
+    xs = [x_train, x_test]
+    
+    dimean = impute_dfs(xs,'mean')
+
+    temp = y_train.isna().any(axis=1)
+    idx_train = temp[~temp].index
+    y_train_lab = y_train.loc[idx_train]
+    x_train_lab = dimean[0].loc[idx_train]
+
+    temp = y_test.isna().any(axis=1)
+    idx_test = temp[~temp].index
+    y_test_lab = y_test.loc[idx_test]
+    x_test_lab = dimean[1].loc[idx_test]
+
+    print('### Imputed supervised and unsupervised ###')
+    linearRegressionTrainTestXValidation(x_train_lab, y_train_lab, x_test_lab, y_test_lab)
+
+    # ISOmap
+    # A ordem tem de ser imputer -> scaler -> isomap -> linear_regression (por isso não dá para usar a nossa função da linear regression)
+    scaler = StandardScaler()
+    x_train_scl = scaler.fit_transform(dimean[0])
+
+    iso = Isomap(n_components=2)
+    iso.fit(x_train_scl)
+
+    pipeline = make_pipeline(SimpleImputer(missing_values=np.nan, add_indicator=False, strategy='mean'),
+                             scaler,
+                             FrozenTransformer(iso), 
+                             LinearRegression())
+
+    
+
+    pipeline.fit(x_train.loc[idx_train], y_train.loc[idx_train])
+    
+    print('### ISOMAP ###')
+    cv_predicts = cross_val_predict(pipeline,x_train.loc[idx_train], y_train.loc[idx_train], cv=10)
+    cv_scores = cross_val_score(pipeline, x_train.loc[idx_train], y_train.loc[idx_train], cv=10, scoring='neg_mean_squared_error')
+
+    print(f"Cross-validation scores (MSE): {-cv_scores}")
+    print(f"Mean CV MSE: {-cv_scores.mean():.4f}")
+    
+    plot_y_yhat(y_test.to_numpy(), cv_predicts)
+
+
+
+    
+class FrozenTransformer(BaseEstimator):
+    def __init__(self, fitted_transformer):
+        self.fitted_transformer = fitted_transformer
+
+    def __getattr__(self, name):
+        # `fitted_transformer`'s attributes are now accessible
+        return getattr(self.fitted_transformer, name)
+
+    def __sklearn_clone__(self):
+        return self
+
+    def fit(self, X, y=None):
+        # Fitting does not change the state of the estimator
+        return self
+
+    def transform(self, X, y=None):
+        # transform only transforms the data
+        return self.fitted_transformer.transform(X)
+
+    def fit_transform(self, X, y=None):
+        # fit_transform only transforms the data
+        return self.fitted_transformer.transform(X)
+    
+
+
+
 #runModel()
-task3_1()
+#task3_1()
+task4_1()
 
