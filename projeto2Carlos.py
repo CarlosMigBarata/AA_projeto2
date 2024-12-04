@@ -22,7 +22,10 @@ import matplotlib
 
 from sklearn.experimental import enable_hist_gradient_boosting
 from sklearn.ensemble import HistGradientBoostingRegressor
-from catboost import CatBoostRegressor
+import catboost
+from catboost import CatBoostRegressor, Pool
+from sklearn.model_selection import GridSearchCV
+from lifelines.utils import concordance_index
 
 from sklearn.tree import DecisionTreeRegressor
 from sklearn.ensemble import RandomForestRegressor
@@ -210,6 +213,33 @@ def divide_data_sets_old(df): ## more updated?
 
     return x_train, x_remain, y_train, y_remain
     #return x_train, x_val, x_test, y_train, y_val, y_test
+
+def divide_data_sets_and_create_pool(df, cat_features):
+    # Initial data processing
+    print("Number of Data Points In The Beginning: ", df.shape[0])
+    
+    # Drop unwanted columns and filter rows with missing values or censored data
+    filtered_df = df.drop(columns=["GeneticRisk", "ComorbidityIndex", "TreatmentResponse"])
+    filtered_df = filtered_df.drop(columns=['Unnamed: 0'], errors='ignore')
+    filtered_df = filtered_df.dropna(subset=['SurvivalTime'])
+
+    print("Number of Filtered Data Points: ", filtered_df.shape[0])
+
+    # Features (X) and target (y)
+    X = filtered_df.drop(columns=['SurvivalTime', 'Censored']).dropna(axis=1)
+    y = np.column_stack((filtered_df['SurvivalTime'], filtered_df['Censored']))  # Return both SurvivalTime and Censored
+    
+    # Split into train and remaining (test + validation)
+    x_train, x_remain, y_train, y_remain = train_test_split(X, y, test_size=0.1)
+
+    print(f"Training set size: {x_train.shape[0]}")
+    
+    # Create the train pool
+    train_pool = Pool(x_train, label=y_train, cat_features=cat_features)
+    
+    return x_train, x_remain, y_train, y_remain, train_pool
+
+
 
 def y_test_csv(model,x_test,file_name):
     y_test_pred = model.predict(x_test)
@@ -656,7 +686,7 @@ def impute_dfs(dfs, imputer_name):
     return result
 
 # Define a wrapper function for task execution
-def run_task():
+def run_task(model='none'):
     """
     Executes a single iteration of the linear regression task 
     and returns the test score.
@@ -665,16 +695,23 @@ def run_task():
     df = pd.read_csv('machine-learning-nova-multiple-myeloma-survival/train_data.csv')
 
     # Split data
-    x_train, x_test, y_train, y_test = divide_data_sets_old(df)
+    #x_train, x_test, y_train, y_test = divide_data_sets_old(df)
     #x_val, x_test, y_val, y_test = train_test_split(x_temp, y_temp, test_size=0.5)
-
-    # Impute missing data (replace with your specific logic)
-    split = [x_train, y_train, x_test, y_test]
     
-    diconst = impute_dfs(split, 'constant')
-    dimean = impute_dfs(split,'mean')
-    diknn = impute_dfs(split,'knn')
-    diiter = impute_dfs(split,'iterative')
+        # Prepare data (removing unnecessary columns)
+    cat_features = ['Gender', 'Stage', 'TreatmentType']
+
+
+    if False:
+    # Impute missing data (replace with your specific logic)
+        split = [x_train, y_train, x_test, y_test]
+        
+        diconst = impute_dfs(split, 'constant')
+        dimean = impute_dfs(split,'mean')
+        diknn = impute_dfs(split,'knn')
+        diiter = impute_dfs(split,'iterative')
+    
+    x_train, x_test, y_train, y_test, train_pool = divide_data_sets_and_create_pool(df, cat_features)
 
     # Run linear regression and return the test score
     #pipeline, mean = linearRegressionTrainTestXValidation(split[0], split[1], split[2], split[3])
@@ -683,15 +720,19 @@ def run_task():
     
     #pipeline, mean = train_hist_gradient_boosting(split[0], split[1], split[2], split[3])
     
-    pipeline, mean = train_catboost(diiter[0], diiter[1], diiter[2], diiter[3])
+    #pipeline, mean = train_catboost(split[0], split[1], split[2], split[3])
     
     #pipeline, mean = train_decision_tree(split[0], split[1], split[2], split[3])
     
     #pipeline, mean = train_random_forest(split[0], split[1], split[2], split[3])
     
+    mean = catBoostRegAFT(x_train, y_train, x_test, y_test)
+    
+    #mean = useModel(model, x_train, y_train, x_test ,y_test)
+    
     return mean
 
-def execute_and_plot_10_runs(task_function, runs=10):
+def execute_and_plot_10_runs(task_function, runs=10, model='none'):
     """
     Executes a function 10 times and plots the results.
 
@@ -706,7 +747,7 @@ def execute_and_plot_10_runs(task_function, runs=10):
 
     for i in range(runs):
         print(f"Run {i+1}/{runs}")
-        score = task_function()
+        score = task_function(model)
         scores.append(score)
         print(f"Run {i+1} test score: {score:.4f}")
     
@@ -753,7 +794,10 @@ def train_catboost(x_train, y_train, x_test, y_test):
     Train and evaluate the CatBoostRegressor model.
     """
     print("Training CatBoostRegressor...")
-    pipeline = CatBoostRegressor(verbose=0, l2_leaf_reg=2) #it has verbose=0
+    #pipeline = CatBoostRegressor(verbose=0, l2_leaf_reg=10) #it has verbose=0
+    pipeline = CatBoostRegressor(iterations=500, verbose=0)
+
+    #pipeline = CatBoostRegressor(iterations=1000,loss_function='Cox',eval_metric='Cox',metric_period=50, learning_rate=0.01)
 
     # Fit the model
     pipeline.fit(x_train, y_train)
@@ -817,51 +861,76 @@ def train_random_forest(x_train, y_train, x_test, y_test):
 
     return pipeline, cv_scores_mean
 
-def catBoostRegAFT():
-    df = pd.read_csv('machine-learning-nova-multiple-myeloma-survival/train_data.csv')
+def catBoostRegAFT(X_train, y_train, X_test, y_test):
+    print("\n\n\n\n\n CATBOOST \n")
+    print(catboost.__version__)
+    
+    
+    cat_features = ['Gender', 'Stage', 'TreatmentType']
 
-    # Features and target variables
-    X = df.drop(columns=['SurvivalTime', 'Censored'])
-    y = df[['SurvivalTime', 'Censored']]
+    #Initialize CatBoost AFT model
+    '''
+loss_function='SurvivalAft:dist=Normal', eval_metric='SurvivalAft',
+loss_function='SurvivalAft:dist=Logistic;scale=1.2', eval_metric='SurvivalAft',
+loss_function='SurvivalAft:dist=Extreme;scale=2',eval_metric='SurvivalAft',
+    '''
 
-    # Split into train and test sets
-    X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
 
-    # Initialize CatBoost AFT model
     model = CatBoostRegressor(
-        loss_function='AFT',
-        aft_loss_params={
-            'distribution': 'log-logistic',
-            'sigma': 1.0
-        },
-        iterations=500,
-        learning_rate=0.1,
-        depth=6,
+        loss_function='SurvivalAft:dist=Extreme;scale=2',
+        eval_metric='SurvivalAft',
+        iterations=250,
+        learning_rate=0.01, #default 0.1
+        depth=10, #default 6
         verbose=100
     )
+    
+    #model = CatBoostRegressor(iterations=500, loss_function='AFT',eval_metric='SurvivalAft',verbose=0, learning_rate=0.1, depth=6, cat_features=cat_features)
 
     # Train the model
     model.fit(X_train, y_train, verbose=True)
 
-    cv_predicts = cross_val_predict(model, X_train, y_train, cv=10)
-    cv_scores = cross_val_score(model, X_train, y_train, cv=10, scoring='neg_mean_squared_error')
-    cv_scores_mean = -cv_scores.mean()
-
     # Predict survival times
     y_pred = model.predict(X_test)
+    
+    #c_index = concordance_index(y_test['SurvivalTime'], y_pred, y_test['Censored'])
+    c_index = concordance_index(event_times=y_test[:,0],predicted_scores=y_pred, event_observed=1 - y_test[:,1] )
 
     # Evaluate model
     #mse = mean_squared_error(y_test['SurvivalTime'], y_pred)
-    print(f"CV score: {cv_scores_mean:.4f}")
+    print(f"score: {c_index:.4f}")
 
+
+    return c_index
     # Visualize true vs predicted survival times
+    '''''''''
     plt.scatter(y_test['SurvivalTime'], y_pred, alpha=0.7, color='blue')
     plt.plot([y_test['SurvivalTime'].min(), y_test['SurvivalTime'].max()], [y_test['SurvivalTime'].min(), y_test['SurvivalTime'].max()], color='red', linestyle='--')
     plt.xlabel('True Survival Times')
     plt.ylabel('Predicted Survival Times')
     plt.title('True vs Predicted Survival Times')
     plt.grid(alpha=0.3)
-    plt.show()
+    '''''''''
+    #plt.show()
+    
+    
+def getBestModel(X_train, y_train):
+    param_grid = {
+    'learning_rate': [0.01, 0.05, 0.1],
+    'depth': [4, 6, 8],
+    'iterations': [500, 1000, 2000],
+    'loss_function': [
+        'SurvivalAft:dist=Extreme;scale=2',
+        'SurvivalAft:dist=Logistic;scale=1.2',
+        'SurvivalAft:dist=Normal;'
+    ]
+}
+
+    model = CatBoostRegressor(eval_metric='SurvivalAft', verbose=0)
+    grid_search = GridSearchCV(model, param_grid, scoring='neg_mean_squared_error', cv=3)
+    grid_search.fit(X_train, y_train)
+    print("Best parameters:", grid_search.best_params_)
+    
 
 
 def task3_2():
@@ -869,34 +938,27 @@ def task3_2():
     Task 3.2: Train models that do not require imputation.
     """
     # Load the dataset
+    #df = pd.read_csv('machine-learning-nova-multiple-myeloma-survival/train_data.csv')
+    
+    
     df = pd.read_csv('machine-learning-nova-multiple-myeloma-survival/train_data.csv')
+    
+    cat_features = ['Gender', 'Stage', 'TreatmentType']
 
-    # Prepare data (removing unnecessary columns)
-    x_train, x_test, y_train, y_test = divide_data_sets_old(df)
+    # Split data
+    x_train, x_test, y_train, y_test, pool = divide_data_sets_and_create_pool(df, cat_features)
+    #x_val, x_test, y_val, y_test = train_test_split(x_temp, y_temp, test_size=0.5)
+    
+        # Prepare data (removing unnecessary columns)
+        
+    #getBestModel(x_train, y_train)
 
-    # Train HistGradientBoostingRegressor
-    #hist_model, hist_mse = train_hist_gradient_boosting(x_train, y_train, x_test, y_test)
     
     execute_and_plot_10_runs(run_task, 10)
 
 
-    if False: #IMPORTANT
-        catBoostRegAFT()
-
-    # Train CatBoostRegressor
-    #catboost_model, catboost_mse = train_catboost(x_train, y_train, x_test, y_test)
-
-    # Summarize results
     print("\nTask 3.2 Summary:")
-    #print(f"HistGradientBoostingRegressor Test MSE: {hist_mse:.4f}")
-    #print(f"CatBoostRegressor Test MSE: {catboost_mse:.4f}")
-    
-    #results = {"HistGradientBoostingRegressor": hist_mse, "CatBoostRegressor": catboost_mse,}
-    
-    #plot_model_comparison(results)
-    
 
-    #return hist_model, catboost_model
 
 def plot_model_comparison(results):
     """
