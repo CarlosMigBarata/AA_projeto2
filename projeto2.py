@@ -656,6 +656,57 @@ def impute_dfs(dfs, imputer_name):
     return result
 
 def task4_1():
+    print('### Imputed supervised and unsupervised ###')
+    execute_and_plot_10_runs(semisupervised_linear_regression)
+
+
+    print('### ISOMAP ###')
+    execute_and_plot_10_runs(semisupervised_linear_regression_iso)
+
+    
+
+
+def semisupervised_linear_regression_iso(model):
+    df = pd.read_csv('machine-learning-nova-multiple-myeloma-survival/train_data.csv')
+
+    X = df.drop(columns=['SurvivalTime','Censored'])
+    y = df[['SurvivalTime']]
+
+    x_train, x_test, y_train, y_test = train_test_split(X,y, train_size=0.9)
+    
+    # ISOmap
+    # A ordem tem de ser imputer -> scaler -> isomap -> linear_regression (por isso não dá para usar a nossa função da linear regression)
+    scaler = StandardScaler()
+    x_train_scl = scaler.fit_transform(impute_df(x_train,'knn'))
+
+    iso = Isomap(n_components=2)
+    iso.fit(x_train_scl)
+
+    pipeline = make_pipeline(KNNImputer(missing_values=np.nan, add_indicator=False),
+                             scaler,
+                             FrozenTransformer(iso), 
+                             LinearRegression())
+
+    temp = y_train.isna().any(axis=1)
+    # indices com label
+    idx_train = temp[~temp].index
+    # y_train set com label
+    y_train_lab = y_train.loc[idx_train]
+    # x_train com label (primeiro foi imputed) 
+    x_train_lab = impute_df(x_train,'knn').loc[idx_train]
+
+    pipeline.fit(x_train.loc[idx_train], y_train.loc[idx_train])
+    
+    cv_predicts = cross_val_predict(pipeline,x_train.loc[idx_train], y_train.loc[idx_train], cv=10)
+    cv_scores = cross_val_score(pipeline, x_train.loc[idx_train], y_train.loc[idx_train], cv=10, scoring='neg_mean_squared_error')
+
+    cv_scores_mean = -cv_scores.mean()
+
+    return cv_scores_mean
+
+
+#Só pus o parametro model para a função execute_and_plot_10_runs não dar erro
+def semisupervised_linear_regression(model):
     df = pd.read_csv('machine-learning-nova-multiple-myeloma-survival/train_data.csv')
 
     X = df.drop(columns=['SurvivalTime','Censored'])
@@ -663,52 +714,30 @@ def task4_1():
 
     x_train, x_test, y_train, y_test = train_test_split(X,y, train_size=0.9)
 
-    xs = [x_train, x_test]
-    
-    dimean = impute_dfs(xs,'mean')
-
     temp = y_train.isna().any(axis=1)
+    # indices com label
     idx_train = temp[~temp].index
+    # y_train set com label
     y_train_lab = y_train.loc[idx_train]
-    x_train_lab = dimean[0].loc[idx_train]
+    # x_train com label (primeiro foi imputed) 
+    x_train_lab = impute_df(x_train,'knn').loc[idx_train]
 
     temp = y_test.isna().any(axis=1)
     idx_test = temp[~temp].index
+    # test set com label
     y_test_lab = y_test.loc[idx_test]
-    x_test_lab = dimean[1].loc[idx_test]
+    # x_test com label (primeiro foi imputed) 
+    x_test_lab = impute_df(x_test,'knn').loc[idx_test]
 
-    print('### Imputed supervised and unsupervised ###')
-    linearRegressionTrainTestXValidation(x_train_lab, y_train_lab, x_test_lab, y_test_lab)
+    reg = LinearRegression().fit(x_train_lab, y_train_lab)
 
-    # ISOmap
-    # A ordem tem de ser imputer -> scaler -> isomap -> linear_regression (por isso não dá para usar a nossa função da linear regression)
-    scaler = StandardScaler()
-    x_train_scl = scaler.fit_transform(dimean[0])
+    cv_predicts = cross_val_predict(reg, x_train_lab, y_train_lab, cv=10)
+    cv_scores = cross_val_score(reg, x_train_lab, y_train_lab, cv=10, scoring='neg_mean_squared_error')
 
-    iso = Isomap(n_components=2)
-    iso.fit(x_train_scl)
+    cv_scores_mean = -cv_scores.mean()
 
-    pipeline = make_pipeline(SimpleImputer(missing_values=np.nan, add_indicator=False, strategy='mean'),
-                             scaler,
-                             FrozenTransformer(iso), 
-                             LinearRegression())
-
-    
-
-    pipeline.fit(x_train.loc[idx_train], y_train.loc[idx_train])
-    
-    print('### ISOMAP ###')
-    cv_predicts = cross_val_predict(pipeline,x_train.loc[idx_train], y_train.loc[idx_train], cv=10)
-    cv_scores = cross_val_score(pipeline, x_train.loc[idx_train], y_train.loc[idx_train], cv=10, scoring='neg_mean_squared_error')
-
-    print(f"Cross-validation scores (MSE): {-cv_scores}")
-    print(f"Mean CV MSE: {-cv_scores.mean():.4f}")
-    
-    plot_y_yhat(y_test.to_numpy(), cv_predicts)
-
-
-
-    
+    return cv_scores_mean
+   
 class FrozenTransformer(BaseEstimator):
     def __init__(self, fitted_transformer):
         self.fitted_transformer = fitted_transformer
@@ -731,7 +760,58 @@ class FrozenTransformer(BaseEstimator):
     def fit_transform(self, X, y=None):
         # fit_transform only transforms the data
         return self.fitted_transformer.transform(X)
+
+
+def execute_and_plot_10_runs(task_function, runs=10, model='none'):
+    """
+    Executes a function 10 times and plots the results.
+
+    Args:
+        task_function: The function to execute, which must return a test score each time.
+        runs (int): Number of executions (default is 10).
+
+    Returns:
+        None
+    """
+    scores = []
+
+    for i in range(runs):
+        print(f"Run {i+1}/{runs}")
+        score = task_function(model)
+        scores.append(score)
+        print(f"Run {i+1} test score: {score:.4f}")
     
+    # Convert to numpy array for easier analysis
+    scores = np.array(scores)
+    
+    scores_series = pd.Series(scores)
+    
+    # Calculate statistics
+    stats = {
+        "Mean": scores_series.mean(),
+        "Median": scores_series.median(),
+        "Minimum": scores_series.min(),
+        "Maximum": scores_series.max(),
+        "Standard Deviation": scores_series.std()
+    }
+    
+    # Convert statistics into a DataFrame
+    stats_table = pd.DataFrame(stats, index=["Error Statistics"])
+    
+    print(stats_table)
+    
+    # Plot the results
+    plt.figure(figsize=(10, 6))
+    plt.plot(range(1, runs + 1), scores, marker='o', label="Test Scores")
+    plt.axhline(y=scores.mean(), color='r', linestyle='--', label=f"Score: {scores.mean():.4f}")
+    plt.title("Test Scores Across 10 Runs")
+    plt.xlabel("Run")
+    plt.ylabel("Score")
+    plt.xticks(range(1, runs + 1))
+    plt.legend()
+    plt.grid(True)
+    plt.show()
+
 
 
 
