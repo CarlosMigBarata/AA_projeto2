@@ -695,21 +695,19 @@ def run_task(model='none'):
     df = pd.read_csv('machine-learning-nova-multiple-myeloma-survival/train_data.csv')
 
     # Split data
-    #x_train, x_test, y_train, y_test = divide_data_sets_old(df)
+    x_train, x_test, y_train, y_test = divide_data_sets_old(df)
     #x_val, x_test, y_val, y_test = train_test_split(x_temp, y_temp, test_size=0.5)
     
         # Prepare data (removing unnecessary columns)
     cat_features = ['Gender', 'Stage', 'TreatmentType']
 
-
-    if False:
     # Impute missing data (replace with your specific logic)
-        split = [x_train, y_train, x_test, y_test]
-        
-        diconst = impute_dfs(split, 'constant')
-        dimean = impute_dfs(split,'mean')
-        diknn = impute_dfs(split,'knn')
-        diiter = impute_dfs(split,'iterative')
+    split = [x_train, y_train, x_test, y_test]
+    
+    diconst = impute_dfs(split, 'constant')
+    dimean = impute_dfs(split,'mean')
+    diknn = impute_dfs(split,'knn')
+    diiter = impute_dfs(split,'iterative')
     
     x_train, x_test, y_train, y_test, train_pool = divide_data_sets_and_create_pool(df, cat_features)
 
@@ -720,13 +718,13 @@ def run_task(model='none'):
     
     #pipeline, mean = train_hist_gradient_boosting(split[0], split[1], split[2], split[3])
     
-    #pipeline, mean = train_catboost(split[0], split[1], split[2], split[3])
+    pipeline, mean = train_catboost(diknn[0], diknn[1], diknn[2], diknn[3])
     
     #pipeline, mean = train_decision_tree(split[0], split[1], split[2], split[3])
     
     #pipeline, mean = train_random_forest(split[0], split[1], split[2], split[3])
     
-    mean = catBoostRegAFT(x_train, y_train, x_test, y_test)
+    #mean = catBoostRegAFT(x_train, y_train, x_test, y_test)
     
     #mean = useModel(model, x_train, y_train, x_test ,y_test)
     
@@ -753,6 +751,22 @@ def execute_and_plot_10_runs(task_function, runs=10, model='none'):
     
     # Convert to numpy array for easier analysis
     scores = np.array(scores)
+    
+    scores_series = pd.Series(scores)
+    
+    # Calculate statistics
+    stats = {
+        "Mean": scores_series.mean(),
+        "Median": scores_series.median(),
+        "Minimum": scores_series.min(),
+        "Maximum": scores_series.max(),
+        "Standard Deviation": scores_series.std()
+    }
+    
+    # Convert statistics into a DataFrame
+    stats_table = pd.DataFrame(stats, index=["Error Statistics"])
+    
+    print(stats_table)
     
     # Plot the results
     plt.figure(figsize=(10, 6))
@@ -795,7 +809,7 @@ def train_catboost(x_train, y_train, x_test, y_test):
     """
     print("Training CatBoostRegressor...")
     #pipeline = CatBoostRegressor(verbose=0, l2_leaf_reg=10) #it has verbose=0
-    pipeline = CatBoostRegressor(iterations=500, verbose=0)
+    pipeline = CatBoostRegressor(iterations=500,learning_rate=0.01, verbose=0)
 
     #pipeline = CatBoostRegressor(iterations=1000,loss_function='Cox',eval_metric='Cox',metric_period=50, learning_rate=0.01)
 
@@ -812,6 +826,8 @@ def train_catboost(x_train, y_train, x_test, y_test):
     
     
     print(f"CatBoostRegressor Test MSE: {cv_scores_mean:.4f}")
+    
+    y_test_csv(pipeline, x_test, 'handle-missing-submission-01.csv')
 
     return pipeline, cv_scores_mean
 
@@ -820,7 +836,7 @@ def train_decision_tree(x_train, y_train, x_test, y_test):
     Train and evaluate the decision tree model.
     """
     print("Training decision tree...")
-    pipeline = DecisionTreeRegressor()
+    pipeline = DecisionTreeRegressor(min_weight_fraction_leaf=0.1)
 
     # Fit the model
     pipeline.fit(x_train, y_train)
@@ -843,7 +859,7 @@ def train_random_forest(x_train, y_train, x_test, y_test):
     Train and evaluate the random forest model.
     """
     print("Training random forest...")
-    pipeline = RandomForestRegressor(n_estimators=100)
+    pipeline = RandomForestRegressor(n_estimators=75, max_depth=30, min_impurity_decrease=0.1, min_samples_leaf=1, min_samples_split=5)
 
     # Fit the model
     pipeline.fit(x_train, y_train)
@@ -914,22 +930,51 @@ loss_function='SurvivalAft:dist=Extreme;scale=2',eval_metric='SurvivalAft',
     #plt.show()
     
     
-def getBestModel(X_train, y_train):
-    param_grid = {
-    'learning_rate': [0.01, 0.05, 0.1],
-    'depth': [4, 6, 8],
-    'iterations': [500, 1000, 2000],
-    'loss_function': [
-        'SurvivalAft:dist=Extreme;scale=2',
-        'SurvivalAft:dist=Logistic;scale=1.2',
-        'SurvivalAft:dist=Normal;'
-    ]
-}
+def getBestModel(x_train, y_train, x_test, y_test):
+    """
+    Train and evaluate the decision tree model with GridSearchCV.
+    """
+    print("Training decision tree with GridSearchCV...")
+    
+    # Define the parameter grid for decisionTree
+    #param_grid = {'max_depth': [None, 5, 10, 20], 'min_samples_split': [2, 5, 10], 'min_samples_leaf': [1, 2, 4], 'min_weight_fraction_leaf': [0, 0.01, 0.1]}
+    
+    #random forest
+    #param_grid = {'n_estimators': [75, 100, 500],'max_depth': [None, 10, 20, 30],'min_samples_split': [2, 5, 10],'min_samples_leaf': [1, 2, 5], 'min_impurity_decrease': [0, 0.1, 1.0]}
 
-    model = CatBoostRegressor(eval_metric='SurvivalAft', verbose=0)
-    grid_search = GridSearchCV(model, param_grid, scoring='neg_mean_squared_error', cv=3)
-    grid_search.fit(X_train, y_train)
-    print("Best parameters:", grid_search.best_params_)
+    param_grid = {'learning_rate': [0.01, 0.1, 0.2],'max_iter': [100, 200, 300],'max_depth': [None, 10, 20],'l2_regularization': [0, 1, 2, 5],}
+
+    # Initialize the model
+    #model = RandomForestRegressor()
+
+    # Initialize the model
+    #model = DecisionTreeRegressor()
+    
+    model = HistGradientBoostingRegressor()
+
+    # Apply GridSearchCV
+    grid_search = GridSearchCV(
+        estimator=model,
+        param_grid=param_grid,
+        scoring='neg_mean_squared_error',
+        cv=10,
+        verbose=1,
+        n_jobs=-1
+    )
+    grid_search.fit(x_train, y_train)
+
+    # Get the best model
+    best_model = grid_search.best_estimator_
+
+    # Predict on the test set
+    y_pred = best_model.predict(x_test)
+
+    # Evaluate the model
+    cv_scores_mean = -grid_search.best_score_
+    print(f"Best Decision Tree Parameters: {grid_search.best_params_}")
+    print(f"Decision Tree Test MSE: {cv_scores_mean:.4f}")
+
+    return best_model, cv_scores_mean
     
 
 
@@ -943,6 +988,12 @@ def task3_2():
     
     df = pd.read_csv('machine-learning-nova-multiple-myeloma-survival/train_data.csv')
     
+        #random forest
+    param_grid = {'n_estimators': [75, 100, 500],'max_depth': [None, 10, 20, 30],'min_samples_split': [2, 5, 10],'min_samples_leaf': [1, 2, 5], 'min_impurity_decrease': [0, 0.1, 1.0]}
+
+    # Initialize the model
+    model = RandomForestRegressor()
+    
     cat_features = ['Gender', 'Stage', 'TreatmentType']
 
     # Split data
@@ -951,30 +1002,16 @@ def task3_2():
     
         # Prepare data (removing unnecessary columns)
         
-    #getBestModel(x_train, y_train)
+    #bestModel, mean=  getBestModel(x_train, y_train, x_test, y_test)
 
+    #gridsearch_and_plot_10_runs(model, param_grid, x_train, y_train, x_test, y_test, 10)
     
-    execute_and_plot_10_runs(run_task, 10)
+    execute_and_plot_10_runs(run_task, 1)
 
 
     print("\nTask 3.2 Summary:")
+    #print("bestModel " + bestModel + " mean " + mean)
 
-
-def plot_model_comparison(results):
-    """
-    Plot a bar chart to compare test MSE of different models.
-    Args:
-        results (dict): Model names and their corresponding test MSE.
-    """
-    plt.figure(figsize=(10, 6))
-    models = list(results.keys())
-    mse_values = list(results.values())
-
-    plt.bar(models, mse_values, color='skyblue', edgecolor='black')
-    plt.xlabel('Models')
-    plt.ylabel('Test MSE')
-    plt.title('Model Comparison')
-    plt.show()
     
     
 #runModel()
