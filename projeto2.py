@@ -21,6 +21,7 @@ import pandas as pd
 import seaborn as sns
 import time
 import matplotlib
+from catboost import CatBoostRegressor
 
 
 def runModel():
@@ -657,7 +658,7 @@ def impute_dfs(dfs, imputer_name):
 def task4_1():
     df = pd.read_csv('machine-learning-nova-multiple-myeloma-survival/train_data.csv')
 
-    X = df.drop(columns=['SurvivalTime','Censored'])
+    X = df.drop(columns=['Unnamed: 0','SurvivalTime','Censored'])
     y = df[['SurvivalTime']]
 
     x_train, x_test, y_train, y_test = train_test_split(X,y, train_size=0.9)
@@ -715,6 +716,17 @@ def task4_1():
     
     plot_y_yhat(y_test.loc[idx_test].to_numpy(), cv_predicts)
 
+    # Kaggle submisson
+    '''
+    df_test = pd.read_csv('machine-learning-nova-multiple-myeloma-survival/test_data.csv')
+
+    x_df_test = df_test.drop(columns=['id'])
+    x_imp = impute_df(x_df_test,'knn')
+    y_pred = reg.predict(x_imp)
+
+    save_predictions_to_csv(y_pred,'semisupervised-submission-xx.csv')
+    '''
+
 
 class FrozenTransformer(BaseEstimator):
     def __init__(self, fitted_transformer):
@@ -743,16 +755,43 @@ class FrozenTransformer(BaseEstimator):
 def task4_2():
     df = pd.read_csv('machine-learning-nova-multiple-myeloma-survival/train_data.csv')
 
-    X = df.drop(columns=['SurvivalTime','Censored'])
+    X = df.drop(columns=['Unnamed: 0','SurvivalTime','Censored'])
     y = df[['SurvivalTime']]
-
     x_train, x_test, y_train, y_test = train_test_split(X,y, train_size=0.9)
 
     x_train_imp = impute_df(x_train,'knn')
     x_test_imp = impute_df(x_test,'knn')
 
+    temp = y_train.isna().any(axis=1)
+    # indices com label
+    idx_train = temp[~temp].index
+    # y_train set com label
+    y_train_lab = y_train.loc[idx_train]
+    # x_train com label (primeiro foi imputed) 
+    x_train_lab = x_train_imp.loc[idx_train]
+
+    temp = y_test.isna().any(axis=1)
+    idx_test = temp[~temp].index
+    # test set com label
+    y_test_lab = y_test.loc[idx_test]
+    # x_test com label (primeiro foi imputed) 
+    x_test_lab = x_test_imp.loc[idx_test]
+
+    cat = CatBoostRegressor(iterations=500,learning_rate=0.01, verbose=0)
+    cat.fit(x_train_lab,y_train_lab)
+
+    cv_predicts = cross_val_predict(cat, x_train_lab, y_train_lab, cv=10)
+    cv_scores = cross_val_score(cat, x_train_lab, y_train_lab, cv=10, scoring='neg_mean_squared_error')
+    
+    print(f"Cross-validation scores (MSE): {-cv_scores}")
+    print(f"Mean CV MSE: {-cv_scores.mean():.4f}")
+    
+    plot_y_yhat(y_test_lab.to_numpy(),cat.predict(x_test_lab))
+
+
+
 #runModel()
 #task3_1()
 #task4_1()
-task4_2()
+#task4_2()
 
