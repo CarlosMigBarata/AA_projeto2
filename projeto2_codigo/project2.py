@@ -15,20 +15,13 @@ from sklearn.preprocessing import StandardScaler
 from sklearn.metrics import mean_squared_error
 from sklearn.experimental import enable_iterative_imputer
 from sklearn.impute import KNNImputer, SimpleImputer,IterativeImputer
+from sklearn.manifold import Isomap
+from sklearn.base import BaseEstimator
 import pandas as pd
 import seaborn as sns
 import time
 import matplotlib
-
-from sklearn.experimental import enable_hist_gradient_boosting
-from sklearn.ensemble import HistGradientBoostingRegressor
-import catboost
-from catboost import CatBoostRegressor, Pool
-from sklearn.model_selection import GridSearchCV
-from lifelines.utils import concordance_index
-
-from sklearn.tree import DecisionTreeRegressor
-from sklearn.ensemble import RandomForestRegressor
+from catboost import CatBoostRegressor
 
 
 def runModel():
@@ -119,9 +112,9 @@ def linearRegressionTrainTestXValidation(x_train, y_train, x_test, y_test):
     #end_time = time.time()
     #print("--- Elapsed %s seconds to train the linear model---" % (end_time - start_time))
 
-    #plot_y_yhat(y_test.to_numpy(), cv_predicts)
+    plot_y_yhat(y_test.to_numpy(), cv_predicts)
 
-    return pipeline, -cv_scores.mean()
+    return pipeline
     
     
 
@@ -213,33 +206,6 @@ def divide_data_sets_old(df): ## more updated?
 
     return x_train, x_remain, y_train, y_remain
     #return x_train, x_val, x_test, y_train, y_val, y_test
-
-def divide_data_sets_and_create_pool(df, cat_features):
-    # Initial data processing
-    print("Number of Data Points In The Beginning: ", df.shape[0])
-    
-    # Drop unwanted columns and filter rows with missing values or censored data
-    filtered_df = df.drop(columns=["GeneticRisk", "ComorbidityIndex", "TreatmentResponse"])
-    filtered_df = filtered_df.drop(columns=['Unnamed: 0'], errors='ignore')
-    filtered_df = filtered_df.dropna(subset=['SurvivalTime'])
-
-    print("Number of Filtered Data Points: ", filtered_df.shape[0])
-
-    # Features (X) and target (y)
-    X = filtered_df.drop(columns=['SurvivalTime', 'Censored']).dropna(axis=1)
-    y = np.column_stack((filtered_df['SurvivalTime'], filtered_df['Censored']))  # Return both SurvivalTime and Censored
-    
-    # Split into train and remaining (test + validation)
-    x_train, x_remain, y_train, y_remain = train_test_split(X, y, test_size=0.1)
-
-    print(f"Training set size: {x_train.shape[0]}")
-    
-    # Create the train pool
-    train_pool = Pool(x_train, label=y_train, cat_features=cat_features)
-    
-    return x_train, x_remain, y_train, y_remain, train_pool
-
-
 
 def y_test_csv(model,x_test,file_name):
     y_test_pred = model.predict(x_test)
@@ -466,7 +432,7 @@ def validate_poly_regression(x_train, y_train, x_val, y_val, degree=2, regressor
 
     pipeline = make_pipeline(PolynomialFeatures(degree), regressor)
 
-    pipeline.fit(x_train, y_train)
+    pipeline.fit(x_train, y_train)#.values.ravel())
 
     print(f'DEGREE {degree}\nno. of features: {pipeline.named_steps["polynomialfeatures"].n_output_features_}')
 
@@ -480,12 +446,12 @@ def validate_poly_regression(x_train, y_train, x_val, y_val, degree=2, regressor
 
 
     # Plot results for each degree
-    #plot_y_yhat(y_val.to_numpy(), cv_predicts)
+    plot_y_yhat(y_val.to_numpy(), cv_predicts)
 
     end_time = time.time()
     print(f"--- Elapsed {end_time - start_time} seconds to train the polynomial model---")
 
-    return pipeline, cv_scores_mean
+    return pipeline
 
 def run_poly_regression_for_multiple_degrees(df, degree_range, num_runs):
     """
@@ -629,43 +595,6 @@ def run_knn_multiple_times(df, k_range, num_runs=10):
     plt.legend(title='Runs')
     plt.show()
 
-def task3_1():
-    df = pd.read_csv('machine-learning-nova-multiple-myeloma-survival/train_data.csv')
-
-    #É preciso fazer split antes do impute
-    X = df.drop(columns=['SurvivalTime','Censored'])
-    y = df[['SurvivalTime']]
-
-    #80% train 10% validation 10% test
-    x_train, x_test, y_train, y_test = train_test_split(X,y, train_size=0.9)
-    #x_val, x_test, y_val, y_test = train_test_split(x_temp,y_temp, test_size=0.5)
-
-    split = [x_train, y_train, x_test, y_test]
-
-    diconst = impute_dfs(split,'constant')
-    dimean = impute_dfs(split,'mean')
-    diknn = impute_dfs(split,'knn')
-    diiter = impute_dfs(split,'iterative')
-
-
-    print('### cMSE test set ###')
-    print('BASELINE MODEL (LINEAR REGRESSION)')
-    print('# df imputed with zeros #')    
-    execute_and_plot_10_runs(run_task ,runs=10)
-    
-    print('# df imputed with the mean #')
-    #linearRegressionTrainTestXValidation(dimean[0],dimean[1],dimean[2],dimean[3])
-    
-    print('# df imputed knn #')
-    #linearRegressionTrainTestXValidation(diknn[0],diknn[1],diknn[2],diknn[3])
-    
-    print('# df imputed iterative #')
-    #linearRegressionTrainTestXValidation(diiter[0],diiter[1],diiter[2],diiter[3])
-    
-
-
-
-
 def impute_df(x, imputer_name):
     if imputer_name == 'constant' or imputer_name == 'mean':
         imputer = SimpleImputer(missing_values=np.nan, add_indicator=False, strategy=imputer_name, fill_value=0)
@@ -685,396 +614,143 @@ def impute_dfs(dfs, imputer_name):
 
     return result
 
-# Define a wrapper function for task execution
-def run_task(model='none'):
-    """
-    Executes a single iteration of the linear regression task 
-    and returns the test score.
-    """
-    # Load the data
+def task4_1():
     df = pd.read_csv('machine-learning-nova-multiple-myeloma-survival/train_data.csv')
 
-    # Split data
-    x_train, x_test, y_train, y_test = divide_data_sets_old(df)
-    #x_val, x_test, y_val, y_test = train_test_split(x_temp, y_temp, test_size=0.5)
-    
-        # Prepare data (removing unnecessary columns)
-    cat_features = ['Gender', 'Stage', 'TreatmentType']
-
-    # Impute missing data (replace with your specific logic)
-    split = [x_train, y_train, x_test, y_test]
-    
-    diconst = impute_dfs(split, 'constant')
-    dimean = impute_dfs(split,'mean')
-    diknn = impute_dfs(split,'knn')
-    diiter = impute_dfs(split,'iterative')
-    
-    x_train, x_test, y_train, y_test, train_pool = divide_data_sets_and_create_pool(df, cat_features)
-
-    # Run linear regression and return the test score
-    #pipeline, mean = linearRegressionTrainTestXValidation(split[0], split[1], split[2], split[3])
-    
-    #pipeline, mean = validate_poly_regression(diknn[0], diknn[1], diknn[2], diknn[3])
-    
-    #pipeline, mean = train_hist_gradient_boosting(split[0], split[1], split[2], split[3])
-    
-    pipeline, mean = train_catboost(diknn[0], diknn[1], diknn[2], diknn[3])
-    
-    #pipeline, mean = train_decision_tree(split[0], split[1], split[2], split[3])
-    
-    #pipeline, mean = train_random_forest(split[0], split[1], split[2], split[3])
-    
-    #mean = catBoostRegAFT(x_train, y_train, x_test, y_test)
-    
-    #mean = useModel(model, x_train, y_train, x_test ,y_test)
-    
-    return mean
-
-def execute_and_plot_10_runs(task_function, runs=10, model='none'):
-    """
-    Executes a function 10 times and plots the results.
-
-    Args:
-        task_function: The function to execute, which must return a test score each time.
-        runs (int): Number of executions (default is 10).
-
-    Returns:
-        None
-    """
-    scores = []
-
-    for i in range(runs):
-        print(f"Run {i+1}/{runs}")
-        score = task_function(model)
-        scores.append(score)
-        print(f"Run {i+1} test score: {score:.4f}")
-    
-    # Convert to numpy array for easier analysis
-    scores = np.array(scores)
-    
-    scores_series = pd.Series(scores)
-    
-    # Calculate statistics
-    stats = {
-        "Mean": scores_series.mean(),
-        "Median": scores_series.median(),
-        "Minimum": scores_series.min(),
-        "Maximum": scores_series.max(),
-        "Standard Deviation": scores_series.std()
-    }
-    
-    # Convert statistics into a DataFrame
-    stats_table = pd.DataFrame(stats, index=["Error Statistics"])
-    
-    print(stats_table)
-    
-    # Plot the results
-    plt.figure(figsize=(10, 6))
-    plt.plot(range(1, runs + 1), scores, marker='o', label="Test Scores")
-    plt.axhline(y=scores.mean(), color='r', linestyle='--', label=f"Score: {scores.mean():.4f}")
-    plt.title("Test Scores Across 10 Runs")
-    plt.xlabel("Run")
-    plt.ylabel("Score")
-    plt.xticks(range(1, runs + 1))
-    plt.legend()
-    plt.grid(True)
-    plt.show()
-
-
-def train_hist_gradient_boosting(x_train, y_train, x_test, y_test):
-    """
-    Train and evaluate the HistGradientBoostingRegressor model.
-    """
-    print("Training HistGradientBoostingRegressor...")
-    pipeline = HistGradientBoostingRegressor(l2_regularization=2)
-
-    # Fit the model
-    pipeline.fit(x_train, y_train.values.ravel())
-
-    # Predict on the test set
-    y_pred = pipeline.predict(x_test)
-
-    # Evaluate the model
-    cv_predicts = cross_val_predict(pipeline, x_train, y_train, cv=10)
-    cv_scores = cross_val_score(pipeline, x_train, y_train, cv=10, scoring='neg_mean_squared_error')
-    cv_scores_mean = -cv_scores.mean()
-    print(f"HistGradientBoostingRegressor Test MSE: {cv_scores_mean:.4f}")
-
-    return pipeline, cv_scores_mean
-
-
-def train_catboost(x_train, y_train, x_test, y_test):
-    """
-    Train and evaluate the CatBoostRegressor model.
-    """
-    print("Training CatBoostRegressor...")
-    #pipeline = CatBoostRegressor(verbose=0, l2_leaf_reg=10) #it has verbose=0
-    pipeline = CatBoostRegressor(iterations=500,learning_rate=0.01, verbose=0)
-
-    #pipeline = CatBoostRegressor(iterations=1000,loss_function='Cox',eval_metric='Cox',metric_period=50, learning_rate=0.01)
-
-    # Fit the model
-    pipeline.fit(x_train, y_train)
-
-    # Predict on the test set
-    y_pred = pipeline.predict(x_test)
-
-    # Evaluate the model
-    cv_predicts = cross_val_predict(pipeline, x_train, y_train, cv=10)
-    cv_scores = cross_val_score(pipeline, x_train, y_train, cv=10, scoring='neg_mean_squared_error')
-    cv_scores_mean = -cv_scores.mean()
-    
-    
-    print(f"CatBoostRegressor Test MSE: {cv_scores_mean:.4f}")
-    
-    y_test_csv(pipeline, x_test, 'handle-missing-submission-01.csv')
-
-    return pipeline, cv_scores_mean
-
-def train_decision_tree(x_train, y_train, x_test, y_test):
-    """
-    Train and evaluate the decision tree model.
-    """
-    print("Training decision tree...")
-    pipeline = DecisionTreeRegressor(min_weight_fraction_leaf=0.1)
-
-    # Fit the model
-    pipeline.fit(x_train, y_train)
-
-    # Predict on the test set
-    y_pred = pipeline.predict(x_test)
-
-    # Evaluate the model
-    cv_predicts = cross_val_predict(pipeline, x_train, y_train, cv=10)
-    cv_scores = cross_val_score(pipeline, x_train, y_train, cv=10, scoring='neg_mean_squared_error')
-    cv_scores_mean = -cv_scores.mean()
-    
-    
-    print(f"Decision Tree Test MSE: {cv_scores_mean:.4f}")
-
-    return pipeline, cv_scores_mean
-
-def train_random_forest(x_train, y_train, x_test, y_test):
-    """
-    Train and evaluate the random forest model.
-    """
-    print("Training random forest...")
-    pipeline = RandomForestRegressor(n_estimators=75, max_depth=30, min_impurity_decrease=0.1, min_samples_leaf=1, min_samples_split=5)
-
-    # Fit the model
-    pipeline.fit(x_train, y_train)
-
-    # Predict on the test set
-    y_pred = pipeline.predict(x_test)
-
-    # Evaluate the model
-    cv_predicts = cross_val_predict(pipeline, x_train, y_train, cv=10)
-    cv_scores = cross_val_score(pipeline, x_train, y_train, cv=10, scoring='neg_mean_squared_error')
-    cv_scores_mean = -cv_scores.mean()
-    
-    
-    print(f"RandomForest Test MSE: {cv_scores_mean:.4f}")
-
-    return pipeline, cv_scores_mean
-
-def catBoostRegAFT(X_train, y_train, X_test, y_test):
-    print("\n\n\n\n\n CATBOOST \n")
-    print(catboost.__version__)
-    
-    
-    cat_features = ['Gender', 'Stage', 'TreatmentType']
-
-    #Initialize CatBoost AFT model
-    '''
-loss_function='SurvivalAft:dist=Normal', eval_metric='SurvivalAft',
-loss_function='SurvivalAft:dist=Logistic;scale=1.2', eval_metric='SurvivalAft',
-loss_function='SurvivalAft:dist=Extreme;scale=2',eval_metric='SurvivalAft',
-    '''
-
-
-    model = CatBoostRegressor(
-        loss_function='SurvivalAft:dist=Extreme;scale=2',
-        eval_metric='SurvivalAft',
-        iterations=250,
-        learning_rate=0.01, #default 0.1
-        depth=10, #default 6
-        verbose=100
-    )
-    
-    #model = CatBoostRegressor(iterations=500, loss_function='AFT',eval_metric='SurvivalAft',verbose=0, learning_rate=0.1, depth=6, cat_features=cat_features)
-
-    # Train the model
-    model.fit(X_train, y_train, verbose=True)
-
-    # Predict survival times
-    y_pred = model.predict(X_test)
-    
-    #c_index = concordance_index(y_test['SurvivalTime'], y_pred, y_test['Censored'])
-    c_index = concordance_index(event_times=y_test[:,0],predicted_scores=y_pred, event_observed=1 - y_test[:,1] )
-
-    # Evaluate model
-    #mse = mean_squared_error(y_test['SurvivalTime'], y_pred)
-    print(f"score: {c_index:.4f}")
-
-
-    return c_index
-    # Visualize true vs predicted survival times
-    '''''''''
-    plt.scatter(y_test['SurvivalTime'], y_pred, alpha=0.7, color='blue')
-    plt.plot([y_test['SurvivalTime'].min(), y_test['SurvivalTime'].max()], [y_test['SurvivalTime'].min(), y_test['SurvivalTime'].max()], color='red', linestyle='--')
-    plt.xlabel('True Survival Times')
-    plt.ylabel('Predicted Survival Times')
-    plt.title('True vs Predicted Survival Times')
-    plt.grid(alpha=0.3)
-    '''''''''
-    #plt.show()
-    
-    
-def getBestModel(x_train, y_train, x_test, y_test):
-    """
-    Train and evaluate the decision tree model with GridSearchCV.
-    """
-    print("Training decision tree with GridSearchCV...")
-    
-    # Define the parameter grid for decisionTree
-    #param_grid = {'max_depth': [None, 5, 10, 20], 'min_samples_split': [2, 5, 10], 'min_samples_leaf': [1, 2, 4], 'min_weight_fraction_leaf': [0, 0.01, 0.1]}
-    
-    #random forest
-    #param_grid = {'n_estimators': [75, 100, 500],'max_depth': [None, 10, 20, 30],'min_samples_split': [2, 5, 10],'min_samples_leaf': [1, 2, 5], 'min_impurity_decrease': [0, 0.1, 1.0]}
-
-    param_grid = {'learning_rate': [0.01, 0.1, 0.2],'max_iter': [100, 200, 300],'max_depth': [None, 10, 20],'l2_regularization': [0, 1, 2, 5],}
-
-    # Initialize the model
-    #model = RandomForestRegressor()
-
-    # Initialize the model
-    #model = DecisionTreeRegressor()
-    
-    model = HistGradientBoostingRegressor()
-
-    # Apply GridSearchCV
-    grid_search = GridSearchCV(
-        estimator=model,
-        param_grid=param_grid,
-        scoring='neg_mean_squared_error',
-        cv=10,
-        verbose=1,
-        n_jobs=-1
-    )
-    grid_search.fit(x_train, y_train)
-
-    # Get the best model
-    best_model = grid_search.best_estimator_
-
-    # Predict on the test set
-    y_pred = best_model.predict(x_test)
-
-    # Evaluate the model
-    cv_scores_mean = -grid_search.best_score_
-    print(f"Best Decision Tree Parameters: {grid_search.best_params_}")
-    print(f"Decision Tree Test MSE: {cv_scores_mean:.4f}")
-
-    return best_model, cv_scores_mean
-    
-
-
-def task3_2():
-    """
-    Task 3.2: Train models that do not require imputation.
-    """
-    # Load the dataset
-    #df = pd.read_csv('machine-learning-nova-multiple-myeloma-survival/train_data.csv')
-    
-    
-    df = pd.read_csv('machine-learning-nova-multiple-myeloma-survival/train_data.csv')
-    
-        #random forest
-    param_grid = {'n_estimators': [75, 100, 500],'max_depth': [None, 10, 20, 30],'min_samples_split': [2, 5, 10],'min_samples_leaf': [1, 2, 5], 'min_impurity_decrease': [0, 0.1, 1.0]}
-
-    # Initialize the model
-    model = RandomForestRegressor()
-    
-    cat_features = ['Gender', 'Stage', 'TreatmentType']
-
-    # Split data
-    x_train, x_test, y_train, y_test, pool = divide_data_sets_and_create_pool(df, cat_features)
-    #x_val, x_test, y_val, y_test = train_test_split(x_temp, y_temp, test_size=0.5)
-    
-        # Prepare data (removing unnecessary columns)
-        
-    #bestModel, mean=  getBestModel(x_train, y_train, x_test, y_test)
-
-    #gridsearch_and_plot_10_runs(model, param_grid, x_train, y_train, x_test, y_test, 10)
-    
-    execute_and_plot_10_runs(run_task, 1)
-
-
-    print("\nTask 3.2 Summary:")
-    #print("bestModel " + bestModel + " mean " + mean)
-
-    
-    
-#runModel()
-task3_2()
-
-
-
-
-''''
-
-def task3_1():
-    df = pd.read_csv('machine-learning-nova-multiple-myeloma-survival/train_data.csv')
-
-    #É preciso fazer split antes do impute
-    X = df.drop(columns=['SurvivalTime','Censored'])
+    X = df.drop(columns=['Unnamed: 0','SurvivalTime','Censored'])
     y = df[['SurvivalTime']]
 
-    #80% train 10% validation 10% test
-    x_train, x_temp, y_train, y_temp = train_test_split(X,y, train_size=0.8)
-    x_val, x_test, y_val, y_test = train_test_split(x_temp,y_temp, test_size=0.5)
+    x_train, x_test, y_train, y_test = train_test_split(X,y, train_size=0.9)
 
-    split = [x_train, y_train, x_val, y_val]
+    x_train_imp = impute_df(x_train,'knn')
+    x_test_imp = impute_df(x_test,'knn')
 
-    diconst = impute_dfs(split,'constant')
-    dimean = impute_dfs(split,'mean')
-    diknn = impute_dfs(split,'knn')
-    diiter = impute_dfs(split,'iterative')
+    temp = y_train.isna().any(axis=1)
+    # indices com label
+    idx_train = temp[~temp].index
+    # y_train set com label
+    y_train_lab = y_train.loc[idx_train]
+    # x_train com label (primeiro foi imputed) 
+    x_train_lab = x_train_imp.loc[idx_train]
 
-    print('BASELINE MODEL (LINEAR REGRESSION)')
-    print('# df imputed with zeros #')
-    zeros_pipeline = linearRegressionTrainTestXValidation(diconst[0],diconst[1],diconst[2],diconst[3])
-    print('# df imputed with the mean #')
-    mean_pipeline = linearRegressionTrainTestXValidation(dimean[0],dimean[1],dimean[2],dimean[3])
-    print('# df imputed knn #')
-    knn_pipeline = linearRegressionTrainTestXValidation(diknn[0],diknn[1],diknn[2],diknn[3])
-    print('# df imputed iterative #')
-    iter_pipeline = linearRegressionTrainTestXValidation(diiter[0],diiter[1],diiter[2],diiter[3])
+    temp = y_test.isna().any(axis=1)
+    idx_test = temp[~temp].index
+    # test set com label
+    y_test_lab = y_test.loc[idx_test]
+    # x_test com label (primeiro foi imputed) 
+    x_test_lab = x_test_imp.loc[idx_test]
 
-    #Vamos tirar os NaN's do test set
-    x_test = x_test.dropna()
-    y_test = y_test.dropna()
+    print('### Imputed supervised and unsupervised ###')
+    reg = LinearRegression().fit(x_train_lab, y_train_lab)
+
+    cv_predicts = cross_val_predict(reg, x_train_lab, y_train_lab, cv=10)
+    cv_scores = cross_val_score(reg, x_train_lab, y_train_lab, cv=10, scoring='neg_mean_squared_error')
+
+    print(f"Cross-validation scores (MSE): {-cv_scores}")
+    print(f"Mean CV MSE: {-cv_scores.mean():.4f}")
+
+    plot_y_yhat(y_test_lab.to_numpy(), cv_predicts)
+
     
-    idx_test = x_test.index.intersection(y_test.index) # Encontrar linhas sem NaN's em ambos
+    print('### ISOMAP ###')
+    # A ordem tem de ser imputer -> scaler -> isomap -> linear_regression (por isso não dá para usar a nossa função da linear regression)
+    scaler = StandardScaler()
+    x_train_scl = scaler.fit_transform(x_train_imp)
 
-    x_test = x_test.loc[idx_test]
-    y_test = y_test.loc[idx_test]
+    iso = Isomap(n_components=2)
+    iso.fit(x_train_scl)
+
+    pipeline = make_pipeline(KNNImputer(missing_values=np.nan, add_indicator=False),
+                             scaler,
+                             FrozenTransformer(iso), 
+                             LinearRegression())
+
+    pipeline.fit(x_train.loc[idx_train],y_train.loc[idx_train])
+
+    cv_predicts = cross_val_predict(pipeline,x_train.loc[idx_train], y_train.loc[idx_train], cv=10)
+    cv_scores = cross_val_score(pipeline, x_train.loc[idx_train], y_train.loc[idx_train], cv=10, scoring='neg_mean_squared_error')
+    
+    print(f"Cross-validation scores (MSE): {-cv_scores}")
+    print(f"Mean CV MSE: {-cv_scores.mean():.4f}")
+    
+    plot_y_yhat(y_test.loc[idx_test].to_numpy(), cv_predicts)
+
+    # Kaggle submisson
+    '''
+    df_test = pd.read_csv('machine-learning-nova-multiple-myeloma-survival/test_data.csv')
+
+    x_df_test = df_test.drop(columns=['id'])
+    x_imp = impute_df(x_df_test,'knn')
+    y_pred = reg.predict(x_imp)
+
+    save_predictions_to_csv(y_pred,'semisupervised-submission-xx.csv')
+    '''
 
 
-    print('### cMSE test set ###')
-    print('# df imputed with zeros #')
-    cv_scores_zero = cross_val_score(zeros_pipeline, x_test, y_test, cv=10, scoring='neg_mean_squared_error')
-    print('mean CV MSE:', -cv_scores_zero.mean())
+class FrozenTransformer(BaseEstimator):
+    def __init__(self, fitted_transformer):
+        self.fitted_transformer = fitted_transformer
 
-    print('# df imputed with the mean #')
-    cv_scores_mean = cross_val_score(mean_pipeline, x_test, y_test, cv=10, scoring='neg_mean_squared_error')
-    print('mean CV MSE:', -cv_scores_mean.mean())
+    def __getattr__(self, name):
+        # `fitted_transformer`'s attributes are now accessible
+        return getattr(self.fitted_transformer, name)
 
-    print('# df imputed iterative #')
-    cv_scores_knn = cross_val_score(knn_pipeline, x_test, y_test, cv=10, scoring='neg_mean_squared_error')
-    print('mean CV MSE:', -cv_scores_knn.mean())
+    def __sklearn_clone__(self):
+        return self
 
-    print('# df imputed iterative #')
-    cv_scores_iter = cross_val_score(iter_pipeline, x_test, y_test, cv=10, scoring='neg_mean_squared_error')
-    print('mean CV MSE:', -cv_scores_iter.mean())
+    def fit(self, X, y=None):
+        # Fitting does not change the state of the estimator
+        return self
 
-'''
+    def transform(self, X, y=None):
+        # transform only transforms the data
+        return self.fitted_transformer.transform(X)
+
+    def fit_transform(self, X, y=None):
+        # fit_transform only transforms the data
+        return self.fitted_transformer.transform(X)
+
+
+def task4_2():
+    df = pd.read_csv('machine-learning-nova-multiple-myeloma-survival/train_data.csv')
+
+    X = df.drop(columns=['Unnamed: 0','SurvivalTime','Censored'])
+    y = df[['SurvivalTime']]
+    x_train, x_test, y_train, y_test = train_test_split(X,y, train_size=0.9)
+
+    x_train_imp = impute_df(x_train,'knn')
+    x_test_imp = impute_df(x_test,'knn')
+
+    temp = y_train.isna().any(axis=1)
+    # indices com label
+    idx_train = temp[~temp].index
+    # y_train set com label
+    y_train_lab = y_train.loc[idx_train]
+    # x_train com label (primeiro foi imputed) 
+    x_train_lab = x_train_imp.loc[idx_train]
+
+    temp = y_test.isna().any(axis=1)
+    idx_test = temp[~temp].index
+    # test set com label
+    y_test_lab = y_test.loc[idx_test]
+    # x_test com label (primeiro foi imputed) 
+    x_test_lab = x_test_imp.loc[idx_test]
+
+    cat = CatBoostRegressor(iterations=500,learning_rate=0.01, verbose=0)
+    cat.fit(x_train_lab,y_train_lab)
+
+    cv_predicts = cross_val_predict(cat, x_train_lab, y_train_lab, cv=10)
+    cv_scores = cross_val_score(cat, x_train_lab, y_train_lab, cv=10, scoring='neg_mean_squared_error')
+    
+    print(f"Cross-validation scores (MSE): {-cv_scores}")
+    print(f"Mean CV MSE: {-cv_scores.mean():.4f}")
+    
+    plot_y_yhat(y_test_lab.to_numpy(),cat.predict(x_test_lab))
+
+
+
+#runModel()
+#task3_1()
+#task4_1()
+#task4_2()
+
